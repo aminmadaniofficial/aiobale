@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" role="img" aria-label="aiobale — Async Python Framework for Bale Messenger">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111114" />
+      <stop offset="100%" stop-color="#16161a" />
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Matte charcoal container -->
+  <rect x="0.5" y="0.5" width="1199" height="259" rx="14" fill="url(#bg)" stroke="#27272a" stroke-width="1" />
+  <rect x="1" y="1" width="1198" height="258" rx="13.5" fill="url(#grid)" />
+
+  <!-- Subtle top-right ice-blue pill matching docs theme -->
+  <rect x="72" y="54" width="142" height="26" rx="13" fill="#bae6fd" fill-opacity="0.1" stroke="#bae6fd" stroke-opacity="0.25" stroke-width="1" />
+  <text x="143" y="71" text-anchor="middle" fill="#bae6fd" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600">
+    Async Python SDK
+  </text>
+
+  <!-- Minimal geometric mark + aiobale wordmark -->
+  <g transform="translate(72, 102)">
+    <rect x="0" y="6" width="46" height="46" rx="11" fill="#bae6fd" fill-opacity="0.12" stroke="#bae6fd" stroke-opacity="0.3" stroke-width="1" />
+    <path d="M 32 19 L 13 27 L 20 30 L 23 38 L 32 19 Z" fill="none" stroke="#bae6fd" stroke-width="2" stroke-linejoin="round" />
+    <path d="M 20 30 L 27 24" stroke="#bae6fd" stroke-width="2" stroke-linecap="round" />
+
+    <text x="64" y="42" fill="#fafafa" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="44" font-weight="800" letter-spacing="-1.2">
+      aiobale
+    </text>
+  </g>
+
+  <!-- Subtitle -->
+  <text x="72" y="196" fill="#a1a1aa" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15">
+    Modern, fast, fully asynchronous framework for Bale Messenger
+  </text>
+
+  <!-- Right-side minimal code/telemetry accent matching docs hero -->
+  <g transform="translate(760, 48)">
+    <rect x="0" y="0" width="368" height="164" rx="10" fill="#0d0d10" stroke="#27272a" stroke-width="1" />
+    <circle cx="18" cy="18" r="4" fill="#3f3f46" />
+    <circle cx="32" cy="18" r="4" fill="#3f3f46" />
+    <circle cx="46" cy="18" r="4" fill="#3f3f46" />
+    <text x="348" y="22" text-anchor="end" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">
+      v0.4.2
+    </text>
+    <line x1="0" y1="36" x2="368" y2="36" stroke="#27272a" stroke-width="1" />
+
+    <text x="20" y="64" fill="#bae6fd" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">
+      from aiobale import Client, Dispatcher
+    </text>
+    <text x="20" y="90" fill="#a1a1aa" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">
+      dp = Dispatcher()
+    </text>
+    <text x="20" y="116" fill="#a1a1aa" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">
+      client = Client(dp)
+    </text>
+    <text x="20" y="142" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+      62 services · 730 RPC · 134 Client methods
+    </text>
+  </g>
+</svg>
