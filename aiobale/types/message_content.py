@@ -17,12 +17,12 @@ class TextMessage(BaleObject):
     Represents a plain text message content.
     """
 
-    value: str = Field(..., alias="1")
+    value: Optional[str] = Field("", alias="1")
     """The actual text content of the message."""
 
     if TYPE_CHECKING:
 
-        def __init__(__pydantic__self__, *, value: str, **__pydantic_kwargs) -> None:
+        def __init__(__pydantic__self__, *, value: Optional[str] = "", **__pydantic_kwargs) -> None:
             super().__init__(value=value, **__pydantic_kwargs)
 
 

@@ -206,3 +206,4 @@ recovered_members_*.json
 add_recovered_members.py
 extract_deleted_group_members.py
 scripts/
+docs-src/node_modules/
