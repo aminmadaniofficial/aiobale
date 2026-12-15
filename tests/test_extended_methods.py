@@ -141,4 +141,41 @@ async def test_client_new_helper_methods():
     assert isinstance(res3, DefaultResponse)
     res4 = await client.get_link_preview("https://bale.ai")
     assert isinstance(res4, DefaultResponse)
-    assert client.session.make_request.await_count == 4
+    res5 = await client.load_avatars(12345)
+    assert isinstance(res5, DefaultResponse)
+    assert client.session.make_request.await_count == 5
+
+
+def test_inline_keyboard_button_handles_empty_dict_wrappers():
+    from aiobale.types.inline_keyboard import InlineKeyboardButton
+
+    btn = InlineKeyboardButton.model_validate(
+        {"1": "Click", "2": {}, "3": {"1": "cb_data"}, "9": {}}
+    )
+    assert btn.text == "Click"
+    assert btn.url is None
+    assert btn.callback_data == "cb_data"
+    assert btn.copy_text is None
+
+
+@pytest.mark.asyncio
+async def test_send_message_falls_back_to_bot_expeer_on_invalid_argument():
+    from unittest.mock import AsyncMock, MagicMock
+    from aiobale import Client
+    from aiobale.enums import ChatType
+    from aiobale.exceptions import BaleError
+
+    client = Client(token="dummy_token")
+    client.session._running = True
+
+    sent_chats = []
+
+    async def fake_make_request(method, timeout=None):
+        sent_chats.append(method.chat.type)
+        if len(sent_chats) == 1:
+            raise BaleError("InvalidArgument", 3)
+        return MagicMock(message="ok")
+
+    client.session.make_request = AsyncMock(side_effect=fake_make_request)
+    await client.send_message(text="hello bot", chat_id=999, chat_type=ChatType.PRIVATE)
+    assert sent_chats == [ChatType.PRIVATE, ChatType.BOT]

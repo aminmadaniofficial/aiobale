@@ -138,6 +138,7 @@ from ..methods import (
     GetAuthSessions,
     TerminateSession,
     GetLinkPreview,
+    LoadAvatars,
 )
 from ..types import (
     MessageContent,
@@ -1099,8 +1100,22 @@ class Client:
             chat=chat,
         )
 
-        result: MessageResponse = await self(call)
-        return result.message
+        try:
+            result: MessageResponse = await self(call)
+            return result.message
+        except BaleError as e:
+            if chat_type == ChatType.PRIVATE and "InvalidArgument" in str(e):
+                bot_chat = self._build_chat(chat_id, ChatType.BOT)
+                bot_call = SendMessage(
+                    peer=peer,
+                    message_id=generate_id(),
+                    content=content,
+                    reply_to=reply_to,
+                    chat=bot_chat,
+                )
+                result = await self(bot_call)
+                return result.message
+            raise
 
     def _normalize_peer_id(self, peer: Any) -> int:
         if isinstance(peer, int):
@@ -4367,4 +4382,8 @@ class Client:
     async def get_link_preview(self, url: str) -> DefaultResponse:
         """Fetches rich preview metadata for a URL."""
         return await self(GetLinkPreview(url=url))
+
+    async def load_avatars(self, user_id: int, access_hash: int = 0) -> Any:
+        """Loads profile avatars for a user."""
+        return await self(LoadAvatars(peer={"1": user_id, "2": access_hash}))
 
