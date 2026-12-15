@@ -69,10 +69,13 @@ class InlineKeyboardButton(BaleObject):
     @classmethod
     def validate_keyboard(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            if "1" in data and isinstance(data.get("1"), str):
+            if "1" in data:
                 for i in ("2", "3", "9"):
-                    if i in data and isinstance(data[i], dict) and "1" in data[i]:
-                        data[i] = data[i]["1"]
+                    if i in data:
+                        if isinstance(data[i], dict):
+                            data[i] = data[i].get("1")
+                        elif not isinstance(data[i], str):
+                            data[i] = None
         return data
 
     @model_serializer(mode="wrap")
@@ -110,27 +113,35 @@ class InlineKeyboardMarkup(BaleObject):
     @model_validator(mode="before")
     @classmethod
     def validate_keyboard(cls, data: Any) -> Any:
-        def _parse_button(b: Any) -> InlineKeyboardButton:
+        def _parse_button(b: Any) -> Optional[InlineKeyboardButton]:
             if isinstance(b, InlineKeyboardButton):
                 return b
             if isinstance(b, dict):
+                if not b or not b.get("1"):
+                    return None
                 return InlineKeyboardButton.model_validate(b)
             return InlineKeyboardButton(text=str(b))
 
         def _parse_row(r: Any) -> List[InlineKeyboardButton]:
             if isinstance(r, list):
-                return [_parse_button(b) for b in r]
+                parsed = [_parse_button(b) for b in r]
+                return [p for p in parsed if p is not None]
             if isinstance(r, dict):
                 if "1" in r and isinstance(r["1"], (list, dict)):
                     inner = r["1"]
                     if isinstance(inner, dict):
                         if all(isinstance(v, dict) for v in inner.values()):
-                            return [_parse_button(b) for b in inner.values()]
-                        return [_parse_button(inner)]
+                            parsed = [_parse_button(b) for b in inner.values()]
+                            return [p for p in parsed if p is not None]
+                        btn = _parse_button(inner)
+                        return [btn] if btn else []
                     elif isinstance(inner, list):
-                        return [_parse_button(b) for b in inner]
-                return [_parse_button(r)]
-            return [_parse_button(r)]
+                        parsed = [_parse_button(b) for b in inner]
+                        return [p for p in parsed if p is not None]
+                btn = _parse_button(r)
+                return [btn] if btn else []
+            btn = _parse_button(r)
+            return [btn] if btn else []
 
         if isinstance(data, dict):
             if "inline_keyboard" in data:

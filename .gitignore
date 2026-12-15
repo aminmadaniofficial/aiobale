@@ -201,3 +201,8 @@ test_playground/
 sessions/
 *.bale
 *.db
+*.jpg
+recovered_members_*.json
+add_recovered_members.py
+extract_deleted_group_members.py
+scripts/

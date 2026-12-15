@@ -9,6 +9,7 @@ from .values import IntValue
 from .base import BaleObject
 from .message_content import MessageContent
 from .chat import Chat
+from .story import QuotedStory
 
 if TYPE_CHECKING:
     from .message import Message
@@ -22,20 +23,23 @@ class QuotedMessage(BaleObject):
     and contains enough metadata to reconstruct or display the original one.
     """
 
-    message_id: IntValue = Field(..., alias="1")
+    message_id: Optional[IntValue] = Field(None, alias="1")
     """The ID of the quoted message (wrapped in `IntValue` for internal consistency)."""
 
-    sender_id: int = Field(..., alias="3")
+    sender_id: Optional[int] = Field(None, alias="3")
     """The ID of the sender of the quoted message (usually a user ID)."""
 
-    date: int = Field(..., alias="4")
+    date: Optional[int] = Field(None, alias="4")
     """Timestamp (in milliseconds) when the quoted message was originally sent."""
 
-    content: MessageContent = Field(..., alias="5")
+    content: Optional[MessageContent] = Field(None, alias="5")
     """Content of the quoted message — includes text, media, or other types."""
 
-    peer: Peer = Field(..., alias="6")
+    peer: Optional[Peer] = Field(None, alias="6")
     """The peer (user, group, or channel) where the quoted message originally belongs."""
+
+    story: Optional[QuotedStory] = Field(None, alias="100")
+    """Referenced story if this message is replying to a story."""
 
     chat: Optional[Chat] = Field(None, exclude=True)
     """Optional chat object, used for reconstructing full `Message` instance. Not serialized."""

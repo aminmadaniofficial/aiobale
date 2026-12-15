@@ -112,12 +112,12 @@ class BaseSession(abc.ABC):
 
     def _get_meta(self) -> dict:
         return {
-            "app_version": "113466",
+            "app_version": "193962",
             "browser_type": "1",
             "browser_version": "138.0.0.0",
             "os_type": "3",
             "session_id": str(self.session_id),
-            "mt_app_version": "113466",
+            "mt_app_version": "193962",
             "mt_browser_type": "1",
             "mt_browser_version": "138.0.0.0",
             "mt_os_type": "3",

@@ -4,5 +4,21 @@ from .get_file_upload_url import GetFileUploadUrl
 
 __all__ = (
     "GetFileUrl",
-    "GetFileUploadUrl"
+    "GetFileUploadUrl",
+    "FileUploadCancel",
+    "GetFileHashes",
+    "GetNasimFilePublicUrl",
+    "GetNasimFileUploadResume",
+    "GetNasimFileUrls",
+    "GetUploadLimits",
+)
+
+# --- Extended auto-extracted methods ---
+from .extended import (
+    FileUploadCancel,
+    GetFileHashes,
+    GetNasimFilePublicUrl,
+    GetNasimFileUploadResume,
+    GetNasimFileUrls,
+    GetUploadLimits,
 )

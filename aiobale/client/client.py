@@ -114,6 +114,30 @@ from ..methods import (
     UpvotePost,
     RevokeUpvotedPost,
     GetMessageUpvoters,
+    AddStory,
+    AddChannelStory,
+    GetStories,
+    GetAllStories,
+    GetStoryById,
+    ReactToStory,
+    RemoveStory,
+    GetViewers,
+    LoadFolders,
+    CreateFolder,
+    CreateTopic,
+    GetTopics,
+    ArchiveDialogs,
+    UnArchiveDialogs,
+    PinDialogs,
+    UnpinDialogs,
+    SearchContent,
+    SearchDialog,
+    CreatePoll,
+    Vote,
+    GetPollResults,
+    GetAuthSessions,
+    TerminateSession,
+    GetLinkPreview,
 )
 from ..types import (
     MessageContent,
@@ -169,6 +193,13 @@ from ..types import (
     InlineKeyboardMarkup,
     TemplateMessage,
     Upvote,
+    TextStory,
+    TextStoryConfig,
+    MediaStory,
+    QuotedStory,
+    StoryItem,
+    ChannelStoryItem,
+    StoryViewer,
 )
 from ..types.responses import (
     MessageResponse,
@@ -202,6 +233,11 @@ from ..types.responses import (
     PacketResponse,
     UpvoteResponse,
     UpvotersResponse,
+    StoryIdResponse,
+    StoriesResponse,
+    AllStoriesResponse,
+    StoryDetailsResponse,
+    StoryViewersResponse,
 )
 from ..enums import (
     ChatType,
@@ -429,6 +465,7 @@ class Client:
     def _write_session_content(self, content: bytes) -> None:
         if not self.__session_file:
             return
+        self.__session_file.parent.mkdir(parents=True, exist_ok=True)
         self.__session_file.write_bytes(content)
 
     def _get_session_content(self) -> Optional[bytes]:
@@ -1827,6 +1864,7 @@ class Client:
             BaleError: If the server returns an error.
             AiobaleError: For client-side errors.
         """
+        await self._ensure_token_exists()
         peers = [InfoPeer(id=self.id, type=ChatType.PRIVATE)]
         result = await self.load_full_users(peers=peers)
         return result[0]
@@ -1888,6 +1926,7 @@ class Client:
             BaleError: If the server returns an error.
             AiobaleError: For client-side errors.
         """
+        await self._ensure_token_exists()
         peers = [InfoPeer(id=self.id, type=ChatType.PRIVATE)]
         result = await self.load_users(peers=peers)
         return result[0]
@@ -3982,3 +4021,350 @@ class Client:
         call = GetMessageUpvoters(message=message, load_more_state=state)
 
         return await self(call)
+
+    # --------------------------------------------------------------------------
+    # Stories API Methods
+    # --------------------------------------------------------------------------
+
+    async def send_story(
+        self,
+        text: Optional[str] = None,
+        photo: Optional[Union[str, bytes, pathlib.Path, BinaryIO]] = None,
+        video: Optional[Union[str, bytes, pathlib.Path, BinaryIO]] = None,
+        bg_color: str = "#09b188",
+        text_color: str = "#ffffff",
+        font: str = "Default",
+        tag_ids: Optional[List[int]] = None,
+    ) -> str:
+        """
+        Publishes a new story for the current user.
+
+        Args:
+            text: Text content for a text story.
+            photo: Photo file (path, bytes, or file-like object) for an image story.
+            video: Video file for a video story.
+            bg_color: Background hex color or gradient string (default: '#09b188').
+            text_color: Text hex color string (default: '#ffffff').
+            font: Font name (default: 'Default').
+            tag_ids: Optional list of story tag IDs.
+
+        Returns:
+            str: The created story ID.
+        """
+        text_story = None
+        media_story = None
+
+        if text is not None and not photo and not video:
+            text_story = TextStory(
+                text=text,
+                config=TextStoryConfig(
+                    text_font=font,
+                    background_color=bg_color,
+                    text_color=text_color,
+                ),
+            )
+        elif photo or video:
+            # Upload media file first
+            target = photo or video
+            is_video = video is not None
+            uploaded = await self.upload_file(target)
+            media_story = MediaStory(
+                file_location={
+                    "fileId": str(uploaded.file_id),
+                    "accessHash": str(uploaded.access_hash),
+                    "fileStorageVersion": 1,
+                },
+                file_size=str(uploaded.file_size or 0),
+            )
+
+        call = AddStory(
+            media_story=media_story,
+            text_story=text_story,
+            tag_ids=tag_ids or [],
+        )
+        res: StoryIdResponse = await self(call)
+        return res.story_id
+
+    async def send_channel_story(
+        self,
+        channel_id: int,
+        text: Optional[str] = None,
+        photo: Optional[Union[str, bytes, pathlib.Path, BinaryIO]] = None,
+        video: Optional[Union[str, bytes, pathlib.Path, BinaryIO]] = None,
+        bg_color: str = "#09b188",
+        text_color: str = "#ffffff",
+        font: str = "Default",
+        has_reply: bool = False,
+        tag_ids: Optional[List[int]] = None,
+    ) -> str:
+        """
+        Publishes a new story for a channel.
+
+        Args:
+            channel_id: The ID of the channel.
+            text: Text content for a text story.
+            photo: Photo file for an image story.
+            video: Video file for a video story.
+            bg_color: Background color.
+            text_color: Text color.
+            font: Font name.
+            has_reply: Whether reply is enabled.
+            tag_ids: Optional tag IDs.
+
+        Returns:
+            str: The created story ID.
+        """
+        peer = Peer(id=channel_id, type=ChatType.CHANNEL)
+        text_story = None
+        media_story = None
+
+        if text is not None and not photo and not video:
+            text_story = TextStory(
+                text=text,
+                config=TextStoryConfig(
+                    text_font=font,
+                    background_color=bg_color,
+                    text_color=text_color,
+                ),
+            )
+        elif photo or video:
+            target = photo or video
+            uploaded = await self.upload_file(target)
+            media_story = MediaStory(
+                file_location={
+                    "fileId": str(uploaded.file_id),
+                    "accessHash": str(uploaded.access_hash),
+                    "fileStorageVersion": 1,
+                },
+                file_size=str(uploaded.file_size or 0),
+            )
+
+        call = AddChannelStory(
+            peer=peer,
+            media_story=media_story,
+            text_story=text_story,
+            has_reply=has_reply,
+            tag_ids=tag_ids or [],
+        )
+        res: StoryIdResponse = await self(call)
+        return res.story_id
+
+    async def react_story(
+        self,
+        story_id: str,
+        reaction: str = "❤",
+        reaction_type: int = 0,
+    ) -> DefaultResponse:
+        """
+        Leaves an emoji reaction or like on a story.
+
+        Args:
+            story_id: Unique ID of the story.
+            reaction: Emoji string (default: '❤').
+            reaction_type: Reaction type identifier (default: 0).
+        """
+        call = ReactToStory(
+            story_id=story_id,
+            reaction=reaction,
+            reaction_type=reaction_type,
+        )
+        return await self(call)
+
+    async def delete_story(self, story_id: str) -> DefaultResponse:
+        """
+        Deletes a published story.
+
+        Args:
+            story_id: ID of the story to remove.
+        """
+        call = RemoveStory(story_id=story_id)
+        return await self(call)
+
+    async def get_stories(self, get_unmutual: Optional[bool] = None) -> List[StoryItem]:
+        """
+        Retrieves active stories from your contacts.
+
+        Returns:
+            List[StoryItem]: List of active stories.
+        """
+        call = GetStories(get_unmutual=get_unmutual)
+        res: StoriesResponse = await self(call)
+        return res.stories
+
+    async def get_all_stories(self, optimization: int = 0) -> AllStoriesResponse:
+        """
+        Fetches all available stories across contacts, channels, and popular stories.
+        """
+        call = GetAllStories(optimization=optimization)
+        return await self(call)
+
+    async def get_story(self, story_id: str) -> StoryDetailsResponse:
+        """
+        Retrieves full details of a specific story by its ID.
+        """
+        call = GetStoryById(story_id=story_id)
+        return await self(call)
+
+    async def get_story_viewers(self, story_id: str) -> StoryViewersResponse:
+        """
+        Retrieves the viewers list and metrics for a story.
+        """
+        call = GetViewers(story_id=story_id)
+        return await self(call)
+
+    async def reply_to_story(
+        self,
+        chat_id: int,
+        story_id: str,
+        text: str,
+        owner_user_id: Optional[int] = None,
+    ) -> Message:
+        """
+        Sends a private message replying directly to a story.
+
+        Args:
+            chat_id: The recipient chat / user ID.
+            story_id: ID of the story being replied to.
+            text: Text message content.
+            owner_user_id: User ID of the story owner (defaults to chat_id).
+
+        Returns:
+            Message: The sent message.
+        """
+        owner_id = owner_user_id or chat_id
+        owner_peer = Peer(id=owner_id, type=ChatType.PRIVATE)
+        quoted = QuotedMessage(
+            story=QuotedStory(story_id=story_id, owner=owner_peer),
+        )
+        return await self.send_message(
+            chat_id=chat_id,
+            text=text,
+            chat_type=ChatType.PRIVATE,
+            quoted_message=quoted,
+        )
+
+    async def load_folders(
+        self,
+        include_muted_unread_peers: Optional[bool] = None,
+        is_new_user: Optional[bool] = None,
+    ) -> DefaultResponse:
+        """Loads the user's chat folders."""
+        return await self(
+            LoadFolders(
+                include_muted_unread_peers=include_muted_unread_peers,
+                is_new_user=is_new_user,
+            )
+        )
+
+    async def create_folder(self, name: str, peers: Optional[List[Any]] = None) -> DefaultResponse:
+        """Creates a new chat folder."""
+        return await self(CreateFolder(name=name, peers=peers))
+
+    async def create_topic(
+        self,
+        ex_peer: Any,
+        title: str,
+        emoji: Optional[str] = None,
+        rid: Optional[int] = None,
+    ) -> DefaultResponse:
+        """Creates a topic in a topic-enabled group."""
+        return await self(
+            CreateTopic(
+                ex_peer=ex_peer,
+                title=title,
+                rid=rid or generate_id(),
+                emoji=emoji,
+            )
+        )
+
+    async def get_topics(self, **kwargs: Any) -> DefaultResponse:
+        """Fetches topics for a group."""
+        return await self(GetTopics(**kwargs))
+
+    async def archive_dialogs(self, ex_peers: List[Any]) -> DefaultResponse:
+        """Archives one or more dialogs."""
+        return await self(ArchiveDialogs(ex_peers=ex_peers))
+
+    async def unarchive_dialogs(self, ex_peers: List[Any]) -> DefaultResponse:
+        """Unarchives one or more dialogs."""
+        return await self(UnArchiveDialogs(ex_peers=ex_peers))
+
+    async def pin_dialogs(
+        self, peers: List[Any], folder_id: Optional[int] = None
+    ) -> DefaultResponse:
+        """Pins dialogs globally or inside a specific folder."""
+        return await self(PinDialogs(peers=peers, folder_id=folder_id))
+
+    async def unpin_dialogs(
+        self, peers: List[Any], folder_id: Optional[int] = None
+    ) -> DefaultResponse:
+        """Unpins dialogs globally or inside a specific folder."""
+        return await self(UnpinDialogs(peers=peers, folder_id=folder_id))
+
+    async def search_content(
+        self,
+        query: Any,
+        content_type: Optional[Any] = None,
+        load_more_state: Optional[Any] = None,
+    ) -> DefaultResponse:
+        """Searches message content across chats."""
+        return await self(
+            SearchContent(
+                query=query,
+                content_type=content_type,
+                load_more_state=load_more_state,
+            )
+        )
+
+    async def search_dialog(self, query: Any) -> DefaultResponse:
+        """Searches dialogs by query."""
+        return await self(SearchDialog(query=query))
+
+    async def create_poll(
+        self,
+        poll_message: Any,
+        expeer: Any,
+        create_at: Optional[int] = None,
+    ) -> DefaultResponse:
+        """Creates a poll in a chat."""
+        return await self(
+            CreatePoll(
+                poll_message=poll_message,
+                create_at=create_at,
+                expeer=expeer,
+            )
+        )
+
+    async def vote_poll(
+        self,
+        poll_id: int,
+        option_ids: List[int],
+        is_retract: bool = False,
+        vote_at: Optional[int] = None,
+    ) -> DefaultResponse:
+        """Casts or retracts a vote in a poll."""
+        return await self(
+            Vote(
+                poll_id=poll_id,
+                is_retract=is_retract,
+                vote_at=vote_at,
+                option_ids=option_ids,
+            )
+        )
+
+    async def get_poll_results(self, **kwargs: Any) -> DefaultResponse:
+        """Retrieves results for a poll."""
+        return await self(GetPollResults(**kwargs))
+
+    async def get_auth_sessions(self) -> DefaultResponse:
+        """Lists active authenticated sessions for the account."""
+        return await self(GetAuthSessions())
+
+    async def terminate_session(self, **kwargs: Any) -> DefaultResponse:
+        """Terminates a specific authenticated session."""
+        return await self(TerminateSession(**kwargs))
+
+    async def get_link_preview(self, url: str) -> DefaultResponse:
+        """Fetches rich preview metadata for a URL."""
+        return await self(GetLinkPreview(url=url))
+

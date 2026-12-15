@@ -1,6 +1,6 @@
 [project]
 name = "aiobale-py"
-version = "0.3.10"
+version = "0.4.0"
 description = "Modern, fast, fully asynchronous Python framework for Bale Messenger."
 authors = [
     { name = "Amin Madani", email = "aminmadani112@gmail.com" }
@@ -33,4 +33,13 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["aiobale*"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
 

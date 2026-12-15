@@ -41,7 +41,7 @@ class MessageCaption(BaleObject):
     content: Optional[str] = Field(None, alias="1")
     """The caption text."""
 
-    mentions: Optional[Union[List, Dict]] = Field(default_factory=dict, alias="2")
+    mentions: Optional[Any] = Field(default_factory=dict, alias="2")
     """
     Mentions inside the caption.
     This may include user references or tags.
@@ -172,7 +172,7 @@ class TemplateMessage(BaleObject):
     a unique temporary ID, and optional inline keyboard markup.
     """
 
-    message: MessageContent = Field(..., alias="1")
+    message: Optional[MessageContent] = Field(None, alias="1")
     """The main content of the message."""
 
     temp_id: int = Field(default_factory=generate_id, alias="2")

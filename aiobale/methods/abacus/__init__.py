@@ -11,4 +11,16 @@ __all__ = (
     "MessageSetReaction",
     "MessageRemoveReaction",
     "GetMessagesViews",
+    "EnableShowReactionFlag",
+    "GetShowReactionFlag",
+    "LoadReactions",
+    "MessageReactionsRead",
+)
+
+# --- Extended auto-extracted methods ---
+from .extended import (
+    EnableShowReactionFlag,
+    GetShowReactionFlag,
+    LoadReactions,
+    MessageReactionsRead,
 )

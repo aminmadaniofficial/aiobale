@@ -5,7 +5,7 @@ from typing import TypeVar, Any, Generic, TYPE_CHECKING, ClassVar
 from ..client.context_controller import BotContextController
 
 
-BaleType = TypeVar("BaleObject", bound=Any)
+BaleType = TypeVar("BaleType", bound=Any)
 
 
 class BaleMethod(BotContextController, BaseModel, Generic[BaleType], ABC):
@@ -24,9 +24,6 @@ class BaleMethod(BotContextController, BaseModel, Generic[BaleType], ABC):
         validate_assignment=True,
         arbitrary_types_allowed=True,
         defer_build=True,
-        json_encoders={
-            bool: lambda v: 1 if v else 0
-        }
     )
 
     if TYPE_CHECKING:

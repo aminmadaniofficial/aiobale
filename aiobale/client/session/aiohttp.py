@@ -7,13 +7,14 @@ from typing import Any, AsyncGenerator, Callable, Optional, Dict, Union
 from ...methods import BaleMethod, BaleType
 from ...utils import add_header, clean_grpc
 from ...exceptions import AiobaleError, BaleError
+from ...logger import logger
 from ...types import FileInput
 from .base import BaseSession
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/135.0.0.0 Safari/537.36"
+    "Chrome/138.0.0.0 Safari/537.36"
 )
 
 
@@ -84,8 +85,8 @@ class AiohttpSession(BaseSession):
 
                 asyncio.create_task(self._handle_received_data(msg.data))
 
-        except Exception as e:
-            print(f"WebSocket listening failed: {e}")
+        except Exception:
+            logger.exception("WebSocket listening failed")
         finally:
             self._running = False
 
@@ -102,6 +103,7 @@ class AiohttpSession(BaseSession):
         try:
             return await asyncio.wait_for(future, timeout=timeout or self.timeout)
         except asyncio.TimeoutError:
+            self._pending_requests.pop(future_key, None)
             raise RuntimeError("WebSocket is not responding")
 
     async def make_request(
@@ -188,7 +190,7 @@ class AiohttpSession(BaseSession):
 
         headers = {
             "Origin": "https://web.bale.ai",
-            "content-type": "multipart/form-data",
+            "content-type": "application/octet-stream",
         }
         headers.update(self._build_headers(token))
 
