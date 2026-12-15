@@ -1,207 +1,133 @@
-import { useMemo, useState } from "react";
-import { Check, Copy, Search, Layers, Code2, ArrowRight } from "lucide-react";
-import rpcCatalogRaw from "@/data/rpcCatalog.json";
+import { useMemo, useRef, useState } from "react";
+import { ArrowRightIcon as ArrowRight } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { CaretDownIcon as ChevronDown } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { CodeIcon as CodeXml } from "@phosphor-icons/react/dist/csr/Code";
+import { NetworkIcon as Network } from "@phosphor-icons/react/dist/csr/Network";
+import { MagnifyingGlassIcon as Search } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { SlidersHorizontalIcon as SlidersHorizontal } from "@phosphor-icons/react/dist/csr/SlidersHorizontal";
+import { CopyButton } from "./CopyButton";
+import rpcCatalog from "@/data/rpcCatalog.json";
 
-interface RpcField {
-  name: string;
-  alias: string;
-  type: string;
-  required: boolean;
-}
+const SERVICE_BATCH = 12;
 
-interface RpcMethod {
-  className: string;
-  methodName: string;
-  returning: string;
-  doc: string;
-  fields: RpcField[];
-}
-
-interface RpcService {
-  service: string;
-  methods: RpcMethod[];
-}
-
-const rpcCatalog = rpcCatalogRaw as RpcService[];
-
-export function RpcExplorer() {
+export default function RpcExplorer() {
   const [query, setQuery] = useState("");
-  const [selectedService, setSelectedService] = useState<string>("all");
-  const [copiedClass, setCopiedClass] = useState<string | null>(null);
+  const [selectedService, setSelectedService] = useState("all");
+  const [serviceLimit, setServiceLimit] = useState(SERVICE_BATCH);
+  const results = useRef<HTMLDivElement>(null);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const term = query.trim().toLowerCase();
     return rpcCatalog
-      .filter((s) => selectedService === "all" || s.service === selectedService)
-      .map((s) => ({
-        ...s,
-        methods: q
-          ? s.methods.filter(
-              (m) =>
-                m.className.toLowerCase().includes(q) ||
-                m.methodName.toLowerCase().includes(q) ||
-                m.doc.toLowerCase().includes(q) ||
-                s.service.toLowerCase().includes(q) ||
-                m.fields.some((f) => f.name.toLowerCase().includes(q))
-            )
-          : s.methods,
+      .filter(({ service }) => selectedService === "all" || service === selectedService)
+      .map(({ service, methods }) => ({
+        service,
+        methods: methods.filter(({ className, methodName, doc, fields }) =>
+          [className, methodName, doc, service].some((value) => value.toLowerCase().includes(term)) ||
+          fields.some(({ name, type }) => [name, type].some((value) => value.toLowerCase().includes(term))),
+        ),
       }))
-      .filter((s) => s.methods.length > 0);
+      .filter(({ methods }) => methods.length > 0);
   }, [query, selectedService]);
 
-  const totalShown = useMemo(
-    () => filtered.reduce((acc, s) => acc + s.methods.length, 0),
-    [filtered]
-  );
+  const totalFound = filtered.reduce((count, { methods }) => count + methods.length, 0);
 
-  const copySnippet = async (m: RpcMethod) => {
-    const args = m.fields
-      .slice(0, 4)
-      .map((f) => `${f.name}=...`)
-      .join(", ");
-    const snippet = `from aiobale.methods import ${m.className}\n\nres = await client(${m.className}(${args}))`;
-    await navigator.clipboard.writeText(snippet);
-    setCopiedClass(m.className);
-    setTimeout(() => setCopiedClass(null), 1600);
-  };
+  function showMoreServices() {
+    const nextIndex = serviceLimit;
+    setServiceLimit(serviceLimit + SERVICE_BATCH);
+    requestAnimationFrame(() => {
+      const heading = results.current?.children[nextIndex]?.querySelector<HTMLElement>("h3");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "nearest" });
+    });
+  }
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-[1fr_260px]">
-        <div className="relative">
-          <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="جستجوی متد، سرویس، داک یا فیلد (مثلاً CreateTopic, Poll, Folder)..."
-            className="h-10 w-full rounded-md border border-white/10 bg-[#1a1a1d] pr-9 pl-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-sky-400/70 focus:outline-none"
-          />
+    <div className="reference-panel">
+      <div className="reference-toolbar">
+        <div className="rpc-filters">
+          <div className="search-field">
+            <Search />
+            <input type="search" value={query} onChange={(event) => {
+              setQuery(event.target.value);
+              setServiceLimit(SERVICE_BATCH);
+            }} aria-label="جست‌وجو در متدهای RPC" placeholder="جست‌وجوی متد، سرویس یا فیلد" />
+          </div>
+          <div className="service-select">
+            <SlidersHorizontal />
+            <select value={selectedService} onChange={(event) => {
+              setSelectedService(event.target.value);
+              setServiceLimit(SERVICE_BATCH);
+            }} aria-label="فیلتر بر اساس سرویس">
+              <option value="all">همهٔ سرویس‌ها ({rpcCatalog.length})</option>
+              {rpcCatalog.map(({ service, methods }) => (
+                <option key={service} value={service} dir="ltr">{service} ({methods.length})</option>
+              ))}
+            </select>
+            <ChevronDown />
+          </div>
         </div>
-        <select
-          value={selectedService}
-          onChange={(e) => setSelectedService(e.target.value)}
-          dir="ltr"
-          className="h-10 rounded-md border border-white/10 bg-[#1a1a1d] px-3 text-xs font-mono text-zinc-200 focus:border-sky-400/70 focus:outline-none"
-        >
-          <option value="all">All Services ({rpcCatalog.length})</option>
-          {rpcCatalog.map((s) => (
-            <option key={s.service} value={s.service}>
-              {s.service} ({s.methods.length})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="flex items-center justify-between text-xs text-zinc-400">
-        <span>
-          نمایش <strong className="text-zinc-100 font-mono">{totalShown}</strong> متد در{" "}
-          <strong className="text-zinc-100 font-mono">{filtered.length}</strong> سرویس
-        </span>
-        {query && (
-          <button
-            onClick={() => {
+        <div className="reference-meta">
+          <p className="reference-count" role="status">
+            <bdi>{totalFound}</bdi> متد در <bdi>{filtered.length}</bdi> سرویس
+          </p>
+          {(query || selectedService !== "all") && (
+            <button type="button" className="text-button" onClick={() => {
               setQuery("");
               setSelectedService("all");
-            }}
-            className="text-sky-400 hover:underline cursor-pointer"
-          >
-            پاک کردن فیلتر
-          </button>
-        )}
+              setServiceLimit(SERVICE_BATCH);
+            }}>پاک کردن فیلتر</button>
+          )}
+        </div>
       </div>
 
-      <div className="max-h-[600px] space-y-6 overflow-y-auto border-y border-white/[0.08] py-4 pl-1">
-        {filtered.slice(0, 30).map((svc) => (
-          <div key={svc.service} className="space-y-1">
-            <div
-              dir="ltr"
-              className="flex items-center justify-between border-b border-white/[0.08] pb-2"
-            >
-              <div className="flex items-center gap-2 font-mono text-xs font-semibold text-zinc-100">
-                <Layers className="h-3.5 w-3.5 text-sky-400" />
-                <span>{svc.service}</span>
-              </div>
-              <span className="font-mono text-[11px] text-zinc-500">
-                {svc.methods.length} methods
-              </span>
-            </div>
-            <div className="divide-y divide-white/[0.05]">
-              {svc.methods.map((m) => (
-                <div
-                  key={`${svc.service}:${m.className}`}
-                  dir="ltr"
-                  className="flex flex-col gap-2 px-1 py-3 transition-colors hover:bg-white/[0.02] sm:flex-row sm:items-start sm:justify-between"
-                >
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Code2 className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                      <span className="font-mono text-xs font-semibold text-zinc-100">
-                        {m.className}
-                      </span>
-                      {m.className !== m.methodName && (
-                        <span className="font-mono text-[11px] text-zinc-500">
-                          (RPC: {m.methodName})
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-zinc-400">
-                        <ArrowRight className="h-3 w-3 text-zinc-600" />
-                        <span className="text-sky-400">{m.returning}</span>
-                      </span>
-                    </div>
-
-                    {m.doc && (
-                      <p className="text-xs text-zinc-400 leading-relaxed">{m.doc}</p>
-                    )}
-
-                    {m.fields.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {m.fields.map((f) => (
-                          <span
-                            key={`${f.alias}:${f.name}`}
-                            className="inline-flex items-center gap-1 rounded bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-zinc-300"
-                          >
-                            <span className="text-sky-400">#{f.alias}</span>
-                            <span>{f.name}</span>
-                            <span className="text-zinc-500">: {f.type}</span>
-                            {f.required && <span className="text-amber-400">*</span>}
-                          </span>
+      <div ref={results} className="reference-results rpc-results" tabIndex={0} role="region" aria-label="نتایج متدهای RPC">
+        {filtered.length === 0 && <p className="reference-empty">متد یا سرویسی با این فیلتر پیدا نشد.</p>}
+        {filtered.slice(0, serviceLimit).map(({ service, methods }) => (
+          <div key={service} className="rpc-service" dir="ltr" lang="en">
+            <h3 className="rpc-service-heading" tabIndex={-1}><Network /><code>{service}</code><span>{methods.length} methods</span></h3>
+            {methods.map(({ className, methodName, returning, doc, fields }) => {
+              const required = fields.filter((field) => field.required);
+              const snippetFields = required.length > 0 ? required : fields.slice(0, 4);
+              const args = snippetFields.map(({ name }) => `${name}=...`).join(", ");
+              const snippet = `from aiobale.methods import ${className}\n\nres = await client(${className}(${args}))`;
+              return (
+                <div key={`${className}:${methodName}`} className="reference-row">
+                  <div className="reference-item">
+                    <h4>
+                      <CodeXml /><code>{className}</code>
+                      {className !== methodName && <span className="rpc-alias">RPC: {methodName}</span>}
+                      <span className="rpc-return"><ArrowRight /><code>{returning}</code></span>
+                    </h4>
+                    {doc && <p className="method-doc" dir="auto">{doc}</p>}
+                    {fields.length === 0 ? (
+                      <p className="rpc-alias">No parameters</p>
+                    ) : (
+                      <div className="rpc-fields">
+                        {fields.map(({ alias, name, type, required }) => (
+                          <code key={`${alias}:${name}`}>
+                            <span>#{alias}</span> {name}<span>: {type}</span>
+                            {required && <abbr title="Required"> *</abbr>}
+                          </code>
                         ))}
                       </div>
-                    ) : (
-                      <span className="inline-block font-mono text-[11px] text-zinc-500">
-                        No required parameters
-                      </span>
                     )}
                   </div>
-
-                  <button
-                    onClick={() => copySnippet(m)}
-                    className="inline-flex shrink-0 items-center gap-1.5 self-start rounded px-2.5 py-1 font-mono text-[11px] text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 cursor-pointer"
-                  >
-                    {copiedClass === m.className ? (
-                      <>
-                        <Check className="h-3 w-3 text-sky-400" />
-                        <span className="text-sky-400">Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3" />
-                        <span>Snippet</span>
-                      </>
-                    )}
-                  </button>
+                  <CopyButton text={snippet} label="Snippet" accessibleLabel={`Copy ${className} snippet`} />
                 </div>
-              ))}
-            </div>
+              );
+            })}
           </div>
         ))}
-        {filtered.length > 30 && (
-          <p className="py-2 text-center text-xs text-zinc-500">
-            برای مشاهده سایر سرویس‌ها، نام سرویس را از منوی بالا انتخاب یا جستجو کنید.
-          </p>
-        )}
       </div>
+      {filtered.length > serviceLimit && (
+        <div className="reference-pagination">
+          <span>نمایش <bdi>{serviceLimit}</bdi> از <bdi>{filtered.length}</bdi> سرویس</span>
+          <button type="button" className="action action-secondary" onClick={showMoreServices}>
+            سرویس‌های بیشتر <ChevronDown />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

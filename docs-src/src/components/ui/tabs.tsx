@@ -1,47 +1,24 @@
-import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import { cn } from "@/lib/utils";
+import { m, useReducedMotion } from "motion/react";
 
 export const Tabs = TabsPrimitive.Root;
 
-export const TabsList = React.forwardRef<
-  React.ElementRef<typeof TabsPrimitive.List>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => (
-  <TabsPrimitive.List
-    ref={ref}
-    className={cn(
-      "inline-flex h-9 items-center justify-start border-b border-white/[0.08] text-zinc-400",
-      className
-    )}
-    {...props}
-  />
-));
-TabsList.displayName = TabsPrimitive.List.displayName;
+export function TabsList(props: React.ComponentPropsWithRef<typeof TabsPrimitive.List>) {
+  return <TabsPrimitive.List className="tab-list" {...props} />;
+}
 
-export const TabsTrigger = React.forwardRef<
-  React.ElementRef<typeof TabsPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
->(({ className, ...props }, ref) => (
-  <TabsPrimitive.Trigger
-    ref={ref}
-    className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap border-b-2 border-transparent px-4 py-1.5 text-xs font-medium transition-all focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-sky-400 data-[state=active]:text-zinc-50 cursor-pointer",
-      className
-    )}
-    {...props}
-  />
-));
-TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
+export function TabsTrigger({ className, ...props }: React.ComponentPropsWithRef<typeof TabsPrimitive.Trigger>) {
+  return <TabsPrimitive.Trigger className={`tab-trigger ${className ?? ""}`} {...props} />;
+}
 
-export const TabsContent = React.forwardRef<
-  React.ElementRef<typeof TabsPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>
->(({ className, ...props }, ref) => (
-  <TabsPrimitive.Content
-    ref={ref}
-    className={cn("mt-3 focus-visible:outline-none", className)}
-    {...props}
-  />
-));
-TabsContent.displayName = TabsPrimitive.Content.displayName;
+export function TabsContent({ children, ...props }: React.ComponentPropsWithRef<typeof TabsPrimitive.Content>) {
+  const reduceMotion = useReducedMotion();
+  return (
+    <TabsPrimitive.Content className="tab-content" {...props}>
+      <m.div initial={reduceMotion ? false : { opacity: .45, y: 4 }} animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduceMotion ? 0 : .24, ease: [0.22, 1, 0.36, 1] }}>
+        {children}
+      </m.div>
+    </TabsPrimitive.Content>
+  );
+}

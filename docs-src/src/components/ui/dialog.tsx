@@ -1,43 +1,43 @@
-import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { cn } from "@/lib/utils";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
-export const DialogPortal = DialogPrimitive.Portal;
 export const DialogClose = DialogPrimitive.Close;
+export const DialogTitle = DialogPrimitive.Title;
 
-export const DialogOverlay = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Overlay>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Overlay
-    ref={ref}
-    className={cn(
-      "fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px]",
-      className
-    )}
-    {...props}
-  />
-));
-DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
+type DialogContentProps = React.ComponentPropsWithRef<typeof DialogPrimitive.Content> & {
+  open: boolean;
+  placement?: "dialog" | "drawer";
+};
 
-export const DialogContent = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        "fixed left-1/2 top-[15%] z-50 w-[92vw] max-w-xl -translate-x-1/2 rounded-lg border border-white/10 bg-[#1a1a1d] shadow-2xl focus:outline-none",
-        className
+export function DialogContent({ open, placement = "dialog", className, children, ...props }: DialogContentProps) {
+  const reduceMotion = useReducedMotion();
+  const drawer = placement === "drawer";
+  const ease = [0.22, 1, 0.36, 1] as const;
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <DialogPrimitive.Portal forceMount key={placement}>
+          <DialogPrimitive.Overlay asChild>
+            <m.div className="dialog-overlay" initial={reduceMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }} exit={reduceMotion ? { opacity: 1 } : { opacity: 0, transition: { duration: .18 } }}
+              transition={{ duration: reduceMotion ? 0 : .2, ease }} />
+          </DialogPrimitive.Overlay>
+          <DialogPrimitive.Content asChild {...props}>
+            <m.div className={`dialog-content ${className ?? ""}`}
+              initial={reduceMotion ? false : { opacity: 0, x: drawer ? 20 : 0, y: drawer ? 0 : 9 }}
+              animate={{ opacity: 1, x: 0, y: 0 }}
+              exit={reduceMotion ? { opacity: 1 } : {
+                opacity: 0, x: drawer ? 12 : 0, y: drawer ? 0 : 5, transition: { duration: .18, ease },
+              }}
+              transition={{ duration: reduceMotion ? 0 : .3, ease }}>
+              {children}
+            </m.div>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
       )}
-      {...props}
-    >
-      {children}
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
-DialogContent.displayName = DialogPrimitive.Content.displayName;
+    </AnimatePresence>
+  );
+}

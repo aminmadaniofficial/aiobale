@@ -1,458 +1,469 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  BookOpen,
-  Cpu,
-  ExternalLink,
-  GitCommitHorizontal,
-  Layers,
-  Menu,
-  MessageSquare,
-  Search,
-  ShieldCheck,
-  Terminal,
-  Wrench,
-  X,
-  Zap,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { m, useReducedMotion } from "motion/react";
+import type { Icon } from "@phosphor-icons/react";
+import { ArrowLeftIcon as ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { BookOpenIcon as BookOpen } from "@phosphor-icons/react/dist/csr/BookOpen";
+import { CodeIcon as CodeXml } from "@phosphor-icons/react/dist/csr/Code";
+import { ArrowUpRightIcon as ExternalLink } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
+import { GitCommitIcon as GitCommitHorizontal } from "@phosphor-icons/react/dist/csr/GitCommit";
+import { GithubLogoIcon as GitHubIcon } from "@phosphor-icons/react/dist/csr/GithubLogo";
+import { StackIcon as Layers } from "@phosphor-icons/react/dist/csr/Stack";
+import { ListIcon as Menu } from "@phosphor-icons/react/dist/csr/List";
+import { MegaphoneSimpleIcon as Megaphone } from "@phosphor-icons/react/dist/csr/MegaphoneSimple";
+import { ChatCircleIcon as MessageCircle } from "@phosphor-icons/react/dist/csr/ChatCircle";
+import { NetworkIcon as Network } from "@phosphor-icons/react/dist/csr/Network";
+import { PackageIcon as PyPIIcon } from "@phosphor-icons/react/dist/csr/Package";
+import { GitBranchIcon as Route } from "@phosphor-icons/react/dist/csr/GitBranch";
+import { MagnifyingGlassIcon as Search } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { ShieldCheckIcon as ShieldCheck } from "@phosphor-icons/react/dist/csr/ShieldCheck";
+import { TerminalIcon as Terminal } from "@phosphor-icons/react/dist/csr/Terminal";
+import { WrenchIcon as Wrench } from "@phosphor-icons/react/dist/csr/Wrench";
+import { XIcon as X } from "@phosphor-icons/react/dist/csr/X";
+import { LightningIcon as Zap } from "@phosphor-icons/react/dist/csr/Lightning";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CodeBlock } from "@/components/CodeBlock";
-import { RpcExplorer } from "@/components/RpcExplorer";
-import { ClientMethodsExplorer } from "@/components/ClientMethodsExplorer";
-import { AiobaleMark, GitHubIcon, PyPIIcon } from "@/components/BrandIcons";
-import {
-  CODE_AUTH_MODES,
-  CODE_CLI_WEBHOOK,
-  CODE_FSM,
-  CODE_INSTALL_PIP,
-  CODE_INSTALL_UV,
-  CODE_QUICKSTART,
-  CODE_ROUTING,
-  CODE_TOOLS,
-  DOC_SECTIONS,
-} from "@/data/sections";
+import { GuideBody } from "@/components/GuideBody";
+import { GUIDES, QUICKSTART_STEPS, RPC_EXAMPLE } from "@/data/guides";
+import { CopyButton } from "@/components/CopyButton";
+import { Wordmark } from "@/components/Wordmark";
+import { CODE_INSTALL_PIP, CODE_INSTALL_UV, CODE_QUICKSTART, DOC_SECTIONS, type DocSection } from "@/data/sections";
+
+const ClientMethodsExplorer = lazy(() => import("@/components/ClientMethodsExplorer"));
+const RpcExplorer = lazy(() => import("@/components/RpcExplorer"));
+
+const GITHUB_URL = "https://github.com/aminmadaniofficial/aiobale";
+const PYPI_URL = "https://pypi.org/project/aiobale-py/";
+const BALE_URL = "https://ble.ir/aiobalepy";
+const VERSION = DOC_SECTIONS[0].badge;
+const sectionIcons: Record<string, Icon> = {
+  overview: BookOpen, quickstart: Terminal, auth: ShieldCheck, architecture: Layers,
+  routing: Route, fsm: Layers, messaging: MessageCircle, media: Terminal, tools: Wrench,
+  deployment: Network, troubleshooting: Wrench, "client-methods": CodeXml,
+  "rpc-explorer": Network, changelog: GitCommitHorizontal,
+};
+const groupLabels: Record<DocSection["group"], string> = {
+  start: "شروع کار", guides: "راهنماهای عملی", reference: "مرجع و انتشار",
+};
+
+function normalizeSearch(text: string) {
+  return text.toLowerCase().replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/‌/g, " ");
+}
+
+const searchIndex = DOC_SECTIONS.map((section) => {
+  const guide = GUIDES.find(({ id }) => id === section.id);
+  const blocks = guide?.blocks ?? (section.id === "quickstart" ? QUICKSTART_STEPS : []);
+  const headline = normalizeSearch(`${section.title} ${section.id}`);
+  const body = normalizeSearch([
+    headline, section.badge, section.keywords, guide?.intro,
+    ...blocks.flatMap(({ title, paragraphs = [], bullets = [] }) => [title, ...paragraphs, ...bullets]),
+  ].join(" "));
+
+  return { section, headline, body };
+});
+
+function findDocSections(query: string) {
+  const terms = normalizeSearch(query).trim().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return DOC_SECTIONS;
+
+  return searchIndex
+    .filter(({ body }) => terms.every((term) => body.includes(term)))
+    .map(({ section, headline }) => ({
+      section,
+      score: terms.filter((term) => headline.includes(term)).length,
+    }))
+    .sort((first, second) => second.score - first.score)
+    .map(({ section }) => section);
+}
+
+
+const projectStats = [
+  { label: "گروه‌های سرویس در کاتالوگ وب", value: "54" },
+  { label: "متدهای Protobuf", value: "730" },
+  { label: "متدهای سطح بالای Client", value: "133" },
+  { label: "نسخهٔ همگام با وب", value: "193962" },
+] as const;
+
+const entrance = {
+  hidden: { opacity: 0, y: 10 },
+  visible: { opacity: 1, y: 0 },
+};
+const entranceEase = [0.22, 1, 0.36, 1] as const;
+
+const HERO_CODE = `import asyncio
+from aiobale import Client, Dispatcher
+from aiobale.filters import Command
+
+dp = Dispatcher()
+
+@dp.message(Command("start"))
+async def on_start(message):
+    await message.reply("سلام، بله!")
+
+client = Client(dp)
+asyncio.run(client.start())`;
+
+function DocsNavigation({ activeId, onNavigate }: {
+  activeId: string;
+  onNavigate: (event: MouseEvent<HTMLAnchorElement>, id: string) => void;
+}) {
+  return (
+    <nav className="docs-nav" aria-label="فهرست مستندات">
+      {Object.entries(groupLabels).map(([group, label]) => (
+        <div className="nav-group" key={group}>
+          <p className="nav-label">{label}</p>
+          {DOC_SECTIONS.filter((section) => section.group === group).map(({ id, title, badge }) => {
+            const Icon = sectionIcons[id];
+            return (
+              <a
+                key={id}
+                href={`#${id}`}
+                className="nav-link"
+                aria-current={activeId === id ? "location" : undefined}
+                onClick={(event) => onNavigate(event, id)}
+              >
+                <Icon />
+                <span>{title}</span>
+                {badge && id !== "overview" && <bdi className="nav-count">{badge}</bdi>}
+              </a>
+            );
+          })}
+        </div>
+      ))}
+      <div className="nav-group nav-community">
+        <p className="nav-label">جامعه و پشتیبانی</p>
+        <a className="nav-link" href={BALE_URL} target="_blank" rel="noreferrer">
+          <Megaphone /><span>کانال رسمی بله</span><ExternalLink className="nav-external" />
+        </a>
+        <a className="nav-link" href={`${BALE_URL}_chat`} target="_blank" rel="noreferrer">
+          <MessageCircle /><span>گروه گفتگو</span><ExternalLink className="nav-external" />
+        </a>
+      </div>
+    </nav>
+  );
+}
 
 export function App() {
+  const reduceMotion = useReducedMotion();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeId, setActiveId] = useState("overview");
+  const navigationTarget = useRef<string | null>(null);
+  const searchTrigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setSearchOpen((prev) => !prev);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setMobileMenuOpen(false);
+        setSearchOpen((open) => !open);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return DOC_SECTIONS;
-    return DOC_SECTIONS.filter(
-      (s) => s.title.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)
-    );
-  }, [searchQuery]);
+  useEffect(() => {
+    const sections = DOC_SECTIONS.flatMap(({ id }) => document.getElementById(id) ?? []).reverse();
+    let frame = 0;
+    const updateActiveSection = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const readingLine = Math.min(window.innerHeight * 0.3, 180);
+        const current = sections.find((section) => section.getBoundingClientRect().top <= readingLine);
+        const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+        setActiveId((atEnd ? sections[0] : current)?.id ?? "overview");
+      });
+    };
+    if (location.hash) {
+      const initialSection = sections.find(({ id }) => `#${id}` === location.hash);
+      initialSection?.scrollIntoView({ behavior: "instant" });
+    }
+    updateActiveSection();
+    window.addEventListener("scroll", updateActiveSection, { passive: true });
+    window.addEventListener("resize", updateActiveSection);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", updateActiveSection);
+      window.removeEventListener("resize", updateActiveSection);
+    };
+  }, []);
 
-  const jumpTo = (id: string) => {
+  function jumpTo(id: string) {
+    const section = document.getElementById(id);
+    if (!section) return;
     setActiveId(id);
-    setMobileMenuOpen(false);
+    if (location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);
+    section.querySelector<HTMLElement>("h1, h2")?.focus({ preventScroll: true });
+    section.scrollIntoView();
+  }
+
+  function onNavigate(event: MouseEvent<HTMLAnchorElement>, id: string) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (searchOpen || mobileMenuOpen) {
+      navigationTarget.current = id;
+      setSearchOpen(false);
+      setMobileMenuOpen(false);
+      return;
+    }
+    jumpTo(id);
+  }
+
+  function onDialogClose(event: Event, restoreSearch = false) {
+    if (navigationTarget.current) {
+      event.preventDefault();
+      const id = navigationTarget.current;
+      navigationTarget.current = null;
+      requestAnimationFrame(() => jumpTo(id));
+    } else if (restoreSearch) {
+      event.preventDefault();
+      searchTrigger.current?.focus();
+    }
+  }
+
+  const searchResults = findDocSections(searchQuery);
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!searchResults[0]) return;
+    navigationTarget.current = searchResults[0].id;
     setSearchOpen(false);
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-  };
+  }
 
   return (
-    <div className="min-h-screen bg-[#141416] text-zinc-100">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#141416]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="منو"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100 lg:hidden cursor-pointer"
-            >
-              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </button>
-
-            <a href="#overview" className="flex items-center gap-2.5">
-              <AiobaleMark className="h-5 w-5 text-sky-400" />
-              <span className="font-mono text-base font-bold tracking-tight text-zinc-50">
-                aiobale
-              </span>
-              <Badge className="font-mono">v0.4.1</Badge>
+    <>
+      <a href="#main-content" className="skip-link">پرش به محتوای مستندات</a>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <div className="header-brand">
+            <Dialog open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+              <DialogTrigger asChild>
+                <button type="button" className="icon-button mobile-nav-trigger" aria-label="باز کردن فهرست">
+                  <Menu />
+                </button>
+              </DialogTrigger>
+              <DialogContent open={mobileMenuOpen} placement="drawer" className="mobile-drawer" aria-describedby={undefined} onCloseAutoFocus={(event) => onDialogClose(event)}>
+                <div className="drawer-header">
+                  <DialogTitle>
+                    <Wordmark decorative />
+                    <span className="sr-only">مستندات</span>
+                  </DialogTitle>
+                  <DialogClose asChild>
+                    <button type="button" className="icon-button" aria-label="بستن فهرست"><X /></button>
+                  </DialogClose>
+                </div>
+                <DocsNavigation activeId={activeId} onNavigate={onNavigate} />
+              </DialogContent>
+            </Dialog>
+            <a href="#overview" className="wordmark" dir="ltr" lang="en" onClick={(event) => onNavigate(event, "overview")}>
+              <Wordmark />
             </a>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setSearchOpen(true)}
-              className="flex h-8 items-center gap-2 rounded-md border border-white/10 bg-[#1a1a1d] px-3 text-xs text-zinc-400 transition-colors hover:border-white/20 hover:text-zinc-200 cursor-pointer"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">جستجو در مستندات...</span>
-              <kbd className="hidden rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 sm:inline">
-                Ctrl+K
-              </kbd>
-            </button>
+          <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+            <DialogTrigger asChild>
+              <button ref={searchTrigger} type="button" className="search-trigger" aria-label="جست‌وجو در مستندات" aria-keyshortcuts="Control+k Meta+k">
+                <Search />
+                <span>جست‌وجو در مستندات</span>
+                <kbd dir="ltr">Ctrl K</kbd>
+              </button>
+            </DialogTrigger>
+            <DialogContent open={searchOpen} className="search-dialog" aria-describedby={undefined} onCloseAutoFocus={(event) => onDialogClose(event, true)}>
+              <DialogTitle className="sr-only">جست‌وجو در مستندات</DialogTitle>
+              <form className="search-form" onSubmit={submitSearch}>
+                <Search />
+                <input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}
+                  aria-label="نام بخش مستندات" placeholder="نام بخش را وارد کنید…" />
+                <DialogClose asChild>
+                  <button type="button" className="icon-button" aria-label="بستن جست‌وجو"><X /></button>
+                </DialogClose>
+              </form>
+              <div className="search-results">
+                {searchResults.length === 0 && <p role="status">بخشی با این عبارت پیدا نشد.</p>}
+                {searchResults.map(({ id, title }) => {
+                  const Icon = sectionIcons[id];
+                  return (
+                    <a key={id} className="nav-link" href={`#${id}`} onClick={(event) => onNavigate(event, id)}>
+                      <Icon /><span>{title}</span><ArrowLeft className="nav-external" />
+                    </a>
+                  );
+                })}
+              </div>
+            </DialogContent>
+          </Dialog>
 
-            <a
-              href="https://pypi.org/project/aiobale-py/"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden sm:inline-flex"
-            >
-              <Button variant="ghost" size="sm" className="font-mono text-xs text-zinc-300">
-                <PyPIIcon className="h-4 w-4 text-sky-400" />
-                PyPI
-              </Button>
-            </a>
-
-            <a
-              href="https://github.com/aminmadaniofficial/aiobale"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Button variant="ghost" size="sm" className="font-mono text-xs text-zinc-300">
-                <GitHubIcon className="h-4 w-4" />
-                <span className="hidden sm:inline">GitHub</span>
-              </Button>
-            </a>
+          <div className="header-links" dir="ltr" lang="en">
+            <a className="icon-button" aria-label="GitHub" href={GITHUB_URL} target="_blank" rel="noreferrer"><GitHubIcon /></a>
+            <a className="icon-button" aria-label="PyPI" href={PYPI_URL} target="_blank" rel="noreferrer"><PyPIIcon /></a>
+            <a className="header-version" href="#changelog" onClick={(event) => onNavigate(event, "changelog")}>{VERSION}</a>
           </div>
         </div>
       </header>
 
-      {/* Search Modal */}
-      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-        <DialogContent className="p-0 overflow-hidden">
-          <div className="flex items-center border-b border-white/[0.08] px-3.5">
-            <Search className="h-4 w-4 text-zinc-500" />
-            <input
-              autoFocus
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="پرش سریع به بخش..."
-              className="h-11 w-full bg-transparent px-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
-            />
-          </div>
-          <div className="max-h-72 overflow-y-auto p-2">
-            {searchResults.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => jumpTo(s.id)}
-                className="flex w-full items-center justify-between rounded-md px-3 py-2 text-right text-sm text-zinc-300 hover:bg-white/[0.06] hover:text-zinc-50 cursor-pointer"
-              >
-                <span>{s.title}</span>
-                {s.badge && (
-                  <Badge variant="secondary" className="font-mono text-[11px]">
-                    {s.badge}
-                  </Badge>
-                )}
-              </button>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Main Grid */}
-      <div className="mx-auto grid max-w-7xl lg:grid-cols-[240px_1fr]">
-        {/* Sidebar */}
-        <aside
-          className={`${
-            mobileMenuOpen ? "block" : "hidden"
-          } border-b border-white/[0.08] bg-[#141416] p-4 lg:sticky lg:top-14 lg:block lg:h-[calc(100vh-3.5rem)] lg:overflow-y-auto lg:border-b-0 lg:border-l lg:border-white/[0.08]`}
-        >
-          <div className="mb-3 px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-            راهنمای جامع
-          </div>
-          <nav className="space-y-0.5">
-            {DOC_SECTIONS.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => jumpTo(s.id)}
-                className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-right text-sm transition-colors cursor-pointer ${
-                  activeId === s.id
-                    ? "bg-sky-400/10 font-medium text-sky-400"
-                    : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"
-                }`}
-              >
-                <span className="truncate">{s.title}</span>
-                {s.badge && (
-                  <span dir="ltr" className="font-mono text-[11px] text-zinc-500">
-                    {s.badge}
-                  </span>
-                )}
-              </button>
-            ))}
-          </nav>
-
-          <div className="mt-8 border-t border-white/[0.08] pt-4">
-            <div className="mb-2 px-2 text-[11px] font-semibold text-zinc-500">
-              جامعه و پشتیبانی
-            </div>
-            <div className="space-y-1 text-xs">
-              <a
-                href="https://ble.ir/aiobalepy"
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"
-              >
-                <span>کانال رسمی بله</span>
-                <span dir="ltr" className="font-mono text-sky-400">
-                  @aiobalepy
-                </span>
-              </a>
-              <a
-                href="https://ble.ir/aiobalepy_chat"
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"
-              >
-                <span>گروه گفتگو</span>
-                <span dir="ltr" className="font-mono text-zinc-400">
-                  @aiobalepy_chat
-                </span>
-              </a>
-            </div>
-          </div>
+      <div className="docs-layout">
+        <aside className="desktop-sidebar">
+          <DocsNavigation activeId={activeId} onNavigate={onNavigate} />
         </aside>
 
-        {/* Content */}
-        <main className="min-w-0 divide-y divide-white/[0.08] px-5 py-10 sm:px-10 lg:px-14">
-          {/* Overview / Hero */}
-          <section id="overview" className="pb-14">
-            <div dir="ltr" className="inline-flex items-center gap-2 font-mono text-xs text-sky-400">
-              <span>aiobale-py v0.4.1</span>
-              <span className="text-zinc-600">·</span>
-              <span className="text-zinc-400">Python &gt;= 3.8</span>
-              <span className="text-zinc-600">·</span>
-              <span className="text-zinc-400">Protobuf / WebSocket</span>
+        <main id="main-content" className="docs-main" tabIndex={-1}>
+          <section id="overview" className="overview">
+            <div className="hero">
+              <m.div className="hero-copy" variants={entrance} initial={reduceMotion ? false : "hidden"}
+                animate="visible" transition={{ duration: .58, ease: entranceEase }}>
+                <p className="hero-kicker" dir="ltr" lang="en">Async Python SDK</p>
+                <h1 tabIndex={-1}>ساخت ربات و کلاینت<br className="hero-break" /> برای پیام‌رسان بله</h1>
+                <p className="hero-summary">
+                  <bdi lang="en">aiobale</bdi> یک کتابخانهٔ ناهمگام پایتون با الهام از <bdi lang="en">aiogram</bdi> است.
+                  از طریق <bdi lang="en">WebSocket</bdi> و <bdi lang="en">gRPC-Web</bdi> مستقیم با پروتکل باینری بله ارتباط برقرار کنید.
+                </p>
+                <div className="hero-actions">
+                  <a className="action action-primary" href="#quickstart" onClick={(event) => onNavigate(event, "quickstart")}>
+                    شروع سریع <ArrowLeft />
+                  </a>
+                  <a className="action action-secondary" href="#client-methods" onClick={(event) => onNavigate(event, "client-methods")}>
+                    <CodeXml /> مرجع API
+                  </a>
+                </div>
+              </m.div>
+
+              <m.div className="hero-preview" variants={entrance} initial={reduceMotion ? false : "hidden"}
+                animate="visible" transition={{ duration: .6, delay: .055, ease: entranceEase }}>
+                <CodeBlock code={HERO_CODE} filename="bot.py" lineNumbers />
+              </m.div>
             </div>
 
-            <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-zinc-50 sm:text-4xl">
-              فریم‌ورک مدرن و ناهمزمان پایتون برای پیام‌رسان بله
-            </h1>
-            <p className="mt-4 max-w-3xl text-base leading-7 text-zinc-400">
-              <strong className="text-zinc-100">aiobale</strong> یک کتابخانه تماماً{" "}
-              <span className="font-mono text-zinc-200">Asyncio</span> با الهام از معماری{" "}
-              <span className="font-mono text-zinc-200">aiogram</span> است که ارتباط مستقیم با
-              پروتکل باینری بله (
-              <span dir="ltr" className="font-mono text-zinc-300">
-                wss://next-ws.bale.ai/ws/
-              </span>{" "}
-              و <span className="font-mono text-zinc-300">gRPC-Web</span>) را برای ساخت ربات‌ها و
-              کلاینت‌های سریع فراهم می‌کند.
+            <m.dl className="project-stats" initial={reduceMotion ? false : "hidden"} animate="visible">
+              {projectStats.map(({ label, value }, index) => (
+                <m.div key={label} variants={entrance}
+                  transition={{ duration: .54, delay: .09 + index * .045, ease: entranceEase }}>
+                  <dt>{label}</dt>
+                  <dd><bdi>{value}</bdi></dd>
+                </m.div>
+              ))}
+            </m.dl>
+
+            <div className="overview-details">
+              <div className="feature-list">
+                <div className="feature">
+                  <span className="feature-icon"><Zap weight="duotone" /></span>
+                  <div><h2>ارتباط مستقیم با بله</h2><p>سریال‌سازی باینری با <bdi>Pydantic v2</bdi> و <bdi>aiohttp</bdi> از طریق <bdi lang="en"><code>wss://next-ws.bale.ai/ws/</code></bdi>.</p></div>
+                </div>
+                <div className="feature">
+                  <span className="feature-icon"><Route weight="duotone" /></span>
+                  <div><h2>مسیریابی و مدیریت وضعیت</h2><p>هندلرهای ماژولار، فیلترهای <bdi>F</bdi>، میدلورها و ذخیرهٔ وضعیت در حافظه یا <bdi>SQLite</bdi>.</p></div>
+                </div>
+                <div className="feature">
+                  <span className="feature-icon"><ShieldCheck weight="duotone" /></span>
+                  <div><h2>آزمایش‌شده روی سرور بله</h2><p>ارسال پیام، گروه، کانال، دیدگاه، انتقال فایل، پوشه‌ها و نظرسنجی.</p></div>
+                </div>
+              </div>
+              <div className="install-guide">
+                <div className="install-guide-heading">
+                  <h2><Terminal weight="duotone" /> نصب از <bdi>PyPI</bdi></h2>
+                  <bdi lang="en">Python ≥ 3.8</bdi>
+                </div>
+                <div className="install-command" dir="ltr" lang="en">
+                  <code>{CODE_INSTALL_PIP}</code>
+                  <CopyButton text={CODE_INSTALL_PIP} accessibleLabel="Copy install command" />
+                </div>
+                <a className="install-details" href="#quickstart" onClick={(event) => onNavigate(event, "quickstart")}>
+                  راهنمای نصب و احراز هویت <ArrowLeft />
+                </a>
+              </div>
+            </div>
+
+            <p className="project-history">
+              هستهٔ اولیه را <strong>علیرضا جهانی (Enalite)</strong> ساخت و <strong>محمدامین مدنی محمدی</strong> آن را با نسخهٔ جدید وب بله همگام کرد و به ۶۲ سرویس و ۷۳۰ متد گسترش داد.
             </p>
-
-            {/* Unboxed Typographic Metrics Strip */}
-            <div className="mt-10 grid grid-cols-2 gap-6 border-y border-white/[0.08] py-6 sm:grid-cols-4">
-              <div>
-                <div dir="ltr" className="font-mono text-2xl font-bold text-zinc-50">
-                  54 / 62
-                </div>
-                <div className="mt-1 text-xs text-zinc-400">سرویس‌های RPC بله</div>
-              </div>
-              <div>
-                <div dir="ltr" className="font-mono text-2xl font-bold text-sky-400">
-                  730
-                </div>
-                <div className="mt-1 text-xs text-zinc-400">متد RPC با فیلدهای Protobuf</div>
-              </div>
-              <div>
-                <div dir="ltr" className="font-mono text-2xl font-bold text-zinc-50">
-                  133
-                </div>
-                <div className="mt-1 text-xs text-zinc-400">متد سطح بالای Client</div>
-              </div>
-              <div>
-                <div dir="ltr" className="font-mono text-2xl font-bold text-zinc-50">
-                  193962
-                </div>
-                <div className="mt-1 text-xs text-zinc-400">app_version همگام با وب</div>
-              </div>
-            </div>
-
-            {/* Unboxed Editorial Pillars */}
-            <div className="mt-10 grid gap-8 sm:grid-cols-3">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-                  <Zap className="h-4 w-4 text-sky-400" />
-                  <span>ارتباط مستقیم WebSocket + Protobuf</span>
-                </div>
-                <p className="text-xs leading-6 text-zinc-400">
-                  سریال‌سازی باینری مستقیم با <span className="font-mono">Pydantic v2</span> و{" "}
-                  <span className="font-mono">aiohttp</span> بدون نیاز به مرورگر یا واسط اضافی.
-                </p>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-                  <Cpu className="h-4 w-4 text-sky-400" />
-                  <span>معماری Router، Filter و FSM</span>
-                </div>
-                <p className="text-xs leading-6 text-zinc-400">
-                  مدیریت تمیز هندلرها با فیلترهای <span className="font-mono">F</span>، میدلورها و
-                  ذخیره‌سازی وضعیت در حافظه یا <span className="font-mono">SQLite</span>.
-                </p>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-                  <ShieldCheck className="h-4 w-4 text-sky-400" />
-                  <span>تاییدشده روی سرور زنده بله</span>
-                </div>
-                <p className="text-xs leading-6 text-zinc-400">
-                  تست‌شده در عمل برای ارسال پیام، گروه، کانال، گروه دیدگاه، آپلود/دانلود فایل، پوشه‌ها و نظرسنجی.
-                </p>
-              </div>
-            </div>
-
-            {/* Clean Hairline Quote for Project History */}
-            <blockquote className="mt-10 border-r-2 border-sky-400/60 pr-4 text-xs leading-6 text-zinc-400">
-              <strong className="text-zinc-200">درباره پروژه:</strong> هسته اولیه این کتابخانه توسط{" "}
-              <strong className="text-zinc-200">علیرضا جهانی (Enalite)</strong> شروع شد و پس از
-              تغییرات پروتکل بله، توسط{" "}
-              <strong className="text-zinc-100">محمدامین مدنی محمدی (@aminmadani)</strong> دیباگ،
-              بازنویسی، با نسخه جدید وب بله همگام‌سازی و به ۶۲ سرویس و ۷۳۰ متد گسترش یافت.
-            </blockquote>
           </section>
 
-          {/* Quickstart & Auth */}
-          <section id="quickstart" className="py-12">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400">
-              <Terminal className="h-4 w-4" />
-              <span>QUICKSTART &amp; AUTHENTICATION</span>
-            </div>
-            <h2 className="mt-2 text-2xl font-bold text-zinc-50">نصب، احراز هویت و شروع سریع</h2>
-            <p className="mt-2 text-sm text-zinc-400">
-              پکیج را از PyPI نصب کنید. سه روش احراز هویت پشتیبانی می‌شود: ورود تعاملی با شماره تلفن و ذخیره سشن در{" "}
-              <span className="font-mono text-zinc-200">.bale</span>، استفاده مستقیم از{" "}
-              <span className="font-mono text-zinc-200">token=</span> در محیط‌های Docker/Headless و پشتیبانی از پراکسی HTTP/SOCKS.
+          <section id="quickstart" className="doc-section">
+            <div className="section-label" lang="en"><Terminal /><span>QUICKSTART</span></div>
+            <h2 tabIndex={-1}>نصب و ساخت اولین ربات</h2>
+            <p className="doc-intro">
+              کتابخانه از PyPI با نام <bdi><code>aiobale-py</code></bdi> نصب می‌شود و در کد با نام{" "}
+              <bdi><code>aiobale</code></bdi> وارد می‌شود. فرادادهٔ بسته حداقل Python 3.8 را اعلام می‌کند.
             </p>
-
-            <Tabs defaultValue="pip" className="mt-5">
-              <TabsList>
-                <TabsTrigger value="pip" className="font-mono">
-                  pip
-                </TabsTrigger>
-                <TabsTrigger value="uv" className="font-mono">
-                  uv
-                </TabsTrigger>
+            <Tabs dir="ltr" defaultValue="pip" className="install-tabs">
+              <TabsList aria-label="مدیر بسته">
+                <TabsTrigger value="pip" className="font-mono">pip</TabsTrigger>
+                <TabsTrigger value="uv" className="font-mono">uv</TabsTrigger>
               </TabsList>
-              <TabsContent value="pip">
-                <CodeBlock code={CODE_INSTALL_PIP} language="bash" />
-              </TabsContent>
-              <TabsContent value="uv">
-                <CodeBlock code={CODE_INSTALL_UV} language="bash" />
-              </TabsContent>
+              <TabsContent value="pip"><CodeBlock code={CODE_INSTALL_PIP} language="bash" /></TabsContent>
+              <TabsContent value="uv"><CodeBlock code={CODE_INSTALL_UV} language="bash" /></TabsContent>
             </Tabs>
-
-            <CodeBlock code={CODE_AUTH_MODES} filename="auth_modes.py" />
             <CodeBlock code={CODE_QUICKSTART} filename="bot.py" />
+            <GuideBody blocks={QUICKSTART_STEPS} />
           </section>
 
-          {/* Routing & Filters */}
-          <section id="routing" className="py-12">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400">
-              <BookOpen className="h-4 w-4" />
-              <span>ROUTING, FILTERS &amp; DI</span>
-            </div>
-            <h2 className="mt-2 text-2xl font-bold text-zinc-50">مسیریابی، فیلترها و تزریق وابستگی</h2>
-            <p className="mt-2 text-sm text-zinc-400">
-              رویدادها (<span className="font-mono text-zinc-200">message</span>،{" "}
-              <span className="font-mono text-zinc-200">callback_query</span>،{" "}
-              <span className="font-mono text-zinc-200">edited_message</span>،{" "}
-              <span className="font-mono text-zinc-200">member_joined</span> و ...) را بین چند{" "}
-              <span className="font-mono text-zinc-200">Router</span> تقسیم کنید، با{" "}
-              <span className="font-mono text-zinc-200">F</span>،{" "}
-              <span className="font-mono text-zinc-200">Command</span> و عملگرهای منطقی فیلتر بنویسید و یا{" "}
-              <span className="font-mono text-zinc-200">BaseFilter</span> سفارشی بسازید.
-            </p>
-            <CodeBlock code={CODE_ROUTING} filename="handlers.py" />
-          </section>
-
-          {/* FSM & Middlewares */}
-          <section id="fsm" className="py-12">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400">
-              <Layers className="h-4 w-4" />
-              <span>FSM, MIDDLEWARES &amp; CONVERSATION</span>
-            </div>
-            <h2 className="mt-2 text-2xl font-bold text-zinc-50">ماشین وضعیت (FSM) و میدلورها</h2>
-            <p className="mt-2 text-sm text-zinc-400">
-              برای فرم‌ها و ویزاردهای چندمرحله‌ای از{" "}
-              <span className="font-mono text-zinc-200">StatesGroup</span> همراه با{" "}
-              <span className="font-mono text-zinc-200">MemoryStorage</span> یا{" "}
-              <span className="font-mono text-zinc-200">SQLiteStorage</span> و برای لایه میانی از{" "}
-              <span className="font-mono text-zinc-200">BaseMiddleware</span> استفاده کنید.
-            </p>
-            <CodeBlock code={CODE_FSM} filename="fsm_middleware.py" />
-          </section>
-
-          {/* Tools, Keyboards, Files, CLI */}
-          <section id="tools" className="py-12">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400">
-              <Wrench className="h-4 w-4" />
-              <span>KEYBOARDS, FILES, CLI &amp; WEBHOOK</span>
-            </div>
-            <h2 className="mt-2 text-2xl font-bold text-zinc-50">کیبوردها، فایل‌ها، CLI و پیمایش تاریخچه</h2>
-            <p className="mt-2 text-sm text-zinc-400">
-              ابزارهای آماده شامل <span className="font-mono text-zinc-200">InlineKeyboardBuilder</span>،{" "}
-              <span className="font-mono text-zinc-200">CallbackData</span> تایپ‌شده،{" "}
-              <span className="font-mono text-zinc-200">KeyboardPaginator</span>،{" "}
-              <span className="font-mono text-zinc-200">MessageThrottler</span>،{" "}
-              <span className="font-mono text-zinc-200">ClientManager</span> (اجرای همزمان چند اکانت)،{" "}
-              <span className="font-mono text-zinc-200">AiohttpWebhookServer</span> و ابزار خط فرمان{" "}
-              <span className="font-mono text-zinc-200">aiobale</span>.
-            </p>
-            <CodeBlock code={CODE_TOOLS} filename="keyboards_and_files.py" />
-            <CodeBlock code={CODE_CLI_WEBHOOK} filename="cli_and_iter.py" />
-          </section>
+          {GUIDES.map(({ id, label, title, intro, blocks }) => {
+            const Icon = sectionIcons[id];
+            return (
+              <section key={id} id={id} className="doc-section">
+                <div className="section-label" lang="en"><Icon /><span>{label}</span></div>
+                <h2 tabIndex={-1}>{title}</h2>
+                <p className="doc-intro">{intro}</p>
+                <GuideBody blocks={blocks} />
+              </section>
+            );
+          })}
 
           {/* Full Client Methods Reference */}
-          <section id="client-methods" className="py-12">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400">
-              <MessageSquare className="h-4 w-4" />
-              <span>CLIENT API REFERENCE (133 METHODS)</span>
+          <section id="client-methods" className="doc-section">
+            <div className="section-label" lang="en">
+              <CodeXml />
+              <span>CLIENT API</span>
             </div>
-            <h2 className="mt-2 text-2xl font-bold text-zinc-50">مرجع کامل متدهای سطح بالای Client</h2>
-            <p className="mt-2 mb-6 text-sm text-zinc-400">
-              لیست کامل و زنده تمام ۱۳۳ متد عمومی کلاس{" "}
-              <span className="font-mono text-zinc-200">Client</span> همراه با امضای دقیق، نوع پارامترها و خروجی.
+            <h2 tabIndex={-1}>مرجع کامل متدهای سطح بالای Client</h2>
+            <p className="doc-intro">
+              نام، امضا و توضیح ۱۳۳ متد عمومی <bdi><code>Client</code></bdi> در نسخهٔ ۰٫۴٫۱ را جست‌وجو کنید.
+              برای عملیات پرکاربرد مثل ارسال پیام، تاریخچه و فایل، ابتدا سراغ این مرجع بروید.
+              بعضی خروجی‌ها مدل اختصاصی دارند و بعضی روی <bdi><code>DefaultResponse</code></bdi> تعریف شده‌اند.
             </p>
-            <ClientMethodsExplorer />
+            <Suspense fallback={<p className="reference-loading" role="status">در حال بارگذاری متدهای Client…</p>}>
+              <ClientMethodsExplorer />
+            </Suspense>
           </section>
 
           {/* Interactive RPC Explorer */}
-          <section id="rpc-explorer" className="py-12">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400">
-              <Wrench className="h-4 w-4" />
-              <span>INTERACTIVE RPC REFERENCE (730 METHODS)</span>
+          <section id="rpc-explorer" className="doc-section">
+            <div className="section-label" lang="en">
+              <Network />
+              <span>RPC EXPLORER</span>
             </div>
-            <h2 className="mt-2 text-2xl font-bold text-zinc-50">مرورگر کامل ۶۲ سرویس و ۷۳۰ متد RPC</h2>
-            <p className="mt-2 mb-6 text-sm text-zinc-400">
-              هر کدام از ۷۳۰ متد Protobuf را با نام کلاس، نوع بازگشتی، شماره فیلد (
-              <span className="font-mono">#1</span>، <span className="font-mono">#2</span>)، نوع داده پایتون و مثال فراخوانی مستقیم بررسی کنید.
+            <h2 tabIndex={-1}>مرجع ۷۳۰ متد RPC</h2>
+            <p className="doc-intro">
+              کاتالوگ وب ۷۳۰ مدل را در ۵۴ گروه سرویس نشان می‌دهد. enum کتابخانه ۶۲ نام سرویس دارد.
+              این دو شمارش مجموعه‌های متفاوتی را توصیف می‌کنند و وجود مدل در کاتالوگ، اجرای موفق آن با هر حساب را تضمین نمی‌کند.
             </p>
-            <RpcExplorer />
+            <GuideBody blocks={[{
+              title: "فراخوانی مستقیم یک متد",
+              paragraphs: [
+                "کلاس موردنیاز را از `aiobale.methods` وارد کنید. شمارهٔ کنار هر پارامتر alias پروتکل Protobuf است. در سازندهٔ پایتون از نام فیلد استفاده کنید. ستاره فیلد الزامی را در مدل نشان می‌دهد و علامت سه‌نقطه در نمونهٔ کپی‌شده باید با مقدار واقعی جایگزین شود.",
+              ],
+              example: { filename: "rpc.py", code: RPC_EXAMPLE },
+            }]} />
+            <Suspense fallback={<p className="reference-loading reference-loading-rpc" role="status">در حال بارگذاری سرویس‌های RPC…</p>}>
+              <RpcExplorer />
+            </Suspense>
           </section>
 
           {/* Unboxed Timeline Changelog */}
-          <section id="changelog" className="py-12">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400">
+          <section id="changelog" className="doc-section">
+            <div className="section-label" lang="en">
               <GitCommitHorizontal className="h-4 w-4" />
               <span>CHANGELOG</span>
             </div>
-            <h2 className="mt-2 text-2xl font-bold text-zinc-50">تغییرات نسخه جدید</h2>
-            <div className="mt-6 space-y-8 border-r border-white/10 pr-6">
+            <h2 tabIndex={-1}>تغییرات نسخه جدید</h2>
+            <div className="release-timeline">
               <div>
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-sm font-bold text-zinc-100">v0.4.1</span>
-                  <Badge>Latest</Badge>
+                  <span className="release-label" lang="en">Latest</span>
                 </div>
-                <ul className="mt-3 list-disc space-y-1.5 pr-5 text-sm text-zinc-400">
+                <ul className="release-notes">
                   <li>
                     رفع باگ اعتبارسنجی <span className="font-mono text-zinc-200">TextMessage</span> در{" "}
                     <span className="font-mono text-zinc-200">DialogResponse</span> هنگام خالی بودن فیلد <span className="font-mono">1</span>.
@@ -464,10 +475,10 @@ export function App() {
               <div>
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-sm font-bold text-zinc-100">v0.4.0</span>
-                  <Badge variant="secondary" className="font-mono">Major Update</Badge>
+                  <span className="release-label" lang="en">Major Update</span>
                 </div>
-                <ul className="mt-3 list-disc space-y-1.5 pr-5 text-sm text-zinc-400">
-                  <li>افزودن ۴۸ سرویس جدید (پوشش کامل ۶۲ سرویس نسخه وب بله) و ۶۴۳ متد RPC جدید.</li>
+                <ul className="release-notes">
+                  <li>افزودن ۴۸ نام سرویس و ۶۴۳ متد RPC به پوشش پروتکل نسخهٔ وب بله.</li>
                   <li>به‌روزرسانی <span className="font-mono text-zinc-200">app_version</span> به <span className="font-mono">193962</span> و هماهنگ‌سازی <span className="font-mono">User-Agent</span>.</li>
                   <li>رفع نشت حافظه در <span className="font-mono">send_bytes()</span>، اصلاح هدر <span className="font-mono">upload()</span>، اصلاح <span className="font-mono">get_me()</span> و فیکس مدل‌های <span className="font-mono">Story</span>.</li>
                 </ul>
@@ -475,44 +486,22 @@ export function App() {
             </div>
           </section>
 
-          {/* Footer */}
-          <footer className="flex flex-col items-center justify-between gap-4 pt-8 text-xs text-zinc-500 sm:flex-row">
-            <span>ساخته‌شده توسط محمدامین مدنی محمدی (@aminmadani)</span>
-            <div dir="ltr" className="flex items-center gap-5 font-mono">
-              <a
-                href="https://github.com/aminmadaniofficial/aiobale"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 hover:text-zinc-200"
-              >
-                <GitHubIcon className="h-3.5 w-3.5" />
-                GitHub
-                <ExternalLink className="h-3 w-3 opacity-60" />
+          <footer className="site-footer">
+            <div className="footer-brand">
+              <a className="wordmark" href="#overview" lang="en" onClick={(event) => onNavigate(event, "overview")}>
+                <Wordmark />
               </a>
-              <a
-                href="https://pypi.org/project/aiobale-py/"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 hover:text-zinc-200"
-              >
-                <PyPIIcon className="h-3.5 w-3.5" />
-                PyPI
-                <ExternalLink className="h-3 w-3 opacity-60" />
-              </a>
-              <a
-                href="https://ble.ir/aiobalepy"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-sky-400 hover:underline"
-              >
-                @aiobalepy
-                <ExternalLink className="h-3 w-3 opacity-60" />
-              </a>
+              <span>ساخته‌شده توسط محمدامین مدنی محمدی <bdi>(@aminmadani)</bdi></span>
+            </div>
+            <div className="footer-links" dir="ltr" lang="en">
+              <a href={GITHUB_URL} target="_blank" rel="noreferrer"><GitHubIcon /> GitHub</a>
+              <a href={PYPI_URL} target="_blank" rel="noreferrer"><PyPIIcon /> PyPI</a>
+              <a href={BALE_URL} target="_blank" rel="noreferrer"><MessageCircle /> Bale</a>
             </div>
           </footer>
         </main>
       </div>
-    </div>
+    </>
   );
 }
 
