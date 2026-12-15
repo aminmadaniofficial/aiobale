@@ -1,6 +1,6 @@
 """
-05. Broadcast Queue & Anti-Flood Example
-ارسال امن پیام‌های همگانی با کنترل نرخ و نوار پیشرفت زنده
+05. Rate-Limited Notification Queue Example
+ارسال کنترل‌شده اعلان‌های مجاز (مانند پیام به کانال‌ها یا مشترکین خود) با رعایت محدودیت نرخ سرور
 """
 import asyncio
 from aiobale import Client, Dispatcher, F, Command
@@ -28,7 +28,7 @@ async def start_broadcast(msg: Message):
         await client.send_message(
             chat_id=uid,
             chat_type=ChatType.USER,
-            text="سلام! این یک پیام اطلاع‌رسانی تست از طریق صف ضد بلاکی Aiobale است 🚀"
+            text="سلام! این یک پیام تست از صف کنترل نرخ (Rate-Limit) برای احترام به محدودیت‌های سرور است."
         )
 
     # اجرای همگانی ایمن

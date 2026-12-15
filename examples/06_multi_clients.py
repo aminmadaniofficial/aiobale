@@ -1,6 +1,7 @@
 """
 06. Multi-Account Client Manager Example
-اجرای همزمان چندین اکانت کاربری و ربات بله در یک برنامه واحد
+اجرای همزمان اکانت‌های شخصی یا ربات‌های پشتیبانی خودتان در یک برنامه واحد
+(استفاده صرفاً برای مدیریت حساب‌های مجاز خود و با رعایت قوانین پیام‌رسان بله)
 """
 from aiobale import ClientManager, Dispatcher, F, Command
 from aiobale.types import Message
