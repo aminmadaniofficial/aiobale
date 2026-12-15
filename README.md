@@ -229,6 +229,30 @@ The [`examples/`](examples/) directory contains ready-to-run scripts covering co
 
 ---
 
+## Disclaimer & Acceptable Use
+
+**English:**
+
+> **Notice:** `aiobale` is an independent, open-source project and is not affiliated with, endorsed by, or officially connected to **Bale Messenger**.
+>
+> - **Intended Purpose:** This library is provided strictly for educational, research, personal account management (such as backing up personal chats), and legitimate client/automation development.
+> - **Prohibited Use:** Any use of this library for spam, unsolicited bulk messaging, phishing, fraud, unauthorized access, scraping, disrupting Bale's infrastructure, or bypassing security controls and rate limits is strictly prohibited.
+> - **User Responsibility:** End users are solely responsible for ensuring that their use of `aiobale` complies with all applicable laws (including computer crimes regulations) and Bale's Terms of Service. The authors and maintainers accept no liability for any misuse or damages resulting from the use of this software.
+
+**فارسی (سلب مسئولیت و شرایط استفاده مجاز):**
+
+<div dir="rtl">
+
+> **توجه:** کتابخانه `aiobale` یک پروژه متن‌باز و مستقل است و هیچ‌گونه وابستگی، تایید یا ارتباط رسمی با **پیام‌رسان بله** ندارد.
+>
+> - **هدف استفاده:** این کتابخانه صرفاً برای اهداف آموزشی، تحقیقاتی، مدیریت حساب شخصی (مانند تهیه نسخه پشتیبان از پیام‌های خود) و توسعه کلاینت‌ها و ابزارهای مشروع ارائه شده است.
+> - **موارد ممنوعه:** هرگونه استفاده از این کتابخانه برای ارسال اسپم و پیام‌های انبوه تبلیغاتی، فیشینگ، کلاهبرداری، مزاحمت، دسترسی غیرمجاز، اختلال در سرویس‌ها یا دور زدن محدودیت‌ها و مکانیزم‌های امنیتی اکیداً ممنوع است.
+> - **مسئولیت کاربر:** مسئولیت کامل انطباق نحوه استفاده از این ابزار با قوانین جاری (از جمله قانون جرایم رایانه‌ای) و قوانین و شرایط استفاده پیام‌رسان بله بر عهده کاربر نهایی است و نویسندگان و نگهدارندگان پروژه هیچ مسئولیتی در قبال سوءاستفاده احتمالی یا خسارات ناشی از آن ندارند.
+
+</div>
+
+---
+
 ## License
 
 Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for details.
