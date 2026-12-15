@@ -3,8 +3,20 @@ name: CI Test Suite
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+      - '*.md'
+      - 'docs/**'
+      - 'docs-src/**'
+      - 'LICENSE'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+      - '*.md'
+      - 'docs/**'
+      - 'docs-src/**'
+      - 'LICENSE'
 
 jobs:
   test:
