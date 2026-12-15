@@ -80,7 +80,7 @@ function findDocSections(query: string) {
 const projectStats = [
   { label: "گروه‌های سرویس در کاتالوگ وب", value: "54" },
   { label: "متدهای Protobuf", value: "730" },
-  { label: "متدهای سطح بالای Client", value: "133" },
+  { label: "متدهای سطح بالای Client", value: "134" },
   { label: "نسخهٔ همگام با وب", value: "193962" },
 ] as const;
 
@@ -460,8 +460,25 @@ export function App() {
             <div className="release-timeline">
               <div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold text-zinc-100">v0.4.1</span>
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.4.2</span>
                   <span className="release-label" lang="en">Latest</span>
+                </div>
+                <ul className="release-notes">
+                  <li>
+                    پشتیبانی از ارسال پیام به ربات‌ها در <span className="font-mono text-zinc-200">send_message()</span> با فال‌بک خودکار به{" "}
+                    <span className="font-mono text-zinc-200">ChatType.BOT</span> (رفع Issue #4).
+                  </li>
+                  <li>
+                    افزودن متد <span className="font-mono text-zinc-200">load_avatars()</span> برای دریافت عکس پروفایل کاربران (Issue #1).
+                  </li>
+                  <li>به‌روزرسانی ماتریس CI به Python 3.10–3.13 و افزودن تست‌های رگرسیون.</li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.4.1</span>
+                  <span className="release-label" lang="en">Release</span>
                 </div>
                 <ul className="release-notes">
                   <li>

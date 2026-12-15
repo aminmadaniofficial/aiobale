@@ -9,7 +9,7 @@ export interface DocSection {
 }
 
 export const DOC_SECTIONS: DocSection[] = [
-  { id: "overview", title: "معرفی", group: "start", badge: "v0.4.1", keywords: "aiobale overview" },
+  { id: "overview", title: "معرفی", group: "start", badge: "v0.4.2", keywords: "aiobale overview" },
   { id: "quickstart", title: "نصب و ساخت اولین ربات", group: "start", keywords: "quickstart install pip uv echo bot شروع سریع" },
   { id: "auth", title: "احراز هویت و مدیریت نشست", group: "start", keywords: "auth login session token proxy docker headless .bale ورود توکن پراکسی" },
   { id: "architecture", title: "معماری و چرخهٔ اجرا", group: "guides", keywords: "architecture lifecycle websocket grpc start stop lifespan session" },
@@ -20,7 +20,7 @@ export const DOC_SECTIONS: DocSection[] = [
   { id: "tools", title: "کیبوردها و ابزار خط فرمان", group: "guides", keywords: "keyboard callback paginator cli startproject info" },
   { id: "deployment", title: "استقرار، وب‌هوک و چند کلاینت", group: "guides", keywords: "deployment webhook ClientManager docker server health secret" },
   { id: "troubleshooting", title: "عیب‌یابی و تست", group: "guides", keywords: "troubleshooting test pytest debug timeout BaleError AiobaleError خطا" },
-  { id: "client-methods", title: "مرجع متدهای Client", group: "reference", badge: "133", keywords: "Client API typed signature method" },
+  { id: "client-methods", title: "مرجع متدهای Client", group: "reference", badge: "134", keywords: "Client API typed signature method" },
   { id: "rpc-explorer", title: "مرجع سرویس‌های RPC", group: "reference", badge: "730", keywords: "RPC protobuf schema service raw methods aliases" },
   { id: "changelog", title: "تغییرات نسخه‌ها", group: "reference", keywords: "release changelog changes" },
 ];
