@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/aiobale-header.svg" alt="aiobale — Async Python Framework for Bale Messenger" width="100%" />
+  <img src="docs/aiobale-readme-banner.png" alt="aiobale — Async Python Framework for Bale Messenger" width="100%" />
 </p>
 
 <div align="center">
