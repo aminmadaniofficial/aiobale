@@ -1,109 +1,108 @@
-# Aiobale
+<p align="center">
+  <img src="docs/aiobale-banner.jpg" alt="aiobale — Async Python Framework for Bale Messenger" width="100%" />
+</p>
 
 <div align="center">
 
 [![CI Test Suite](https://github.com/aminmadaniofficial/aiobale/actions/workflows/ci.yml/badge.svg)](https://github.com/aminmadaniofficial/aiobale/actions/workflows/ci.yml)
-[![PyPI Version](https://img.shields.io/pypi/v/aiobale-py.svg?color=blue)](https://pypi.org/project/aiobale-py/)
-[![Documentation](https://img.shields.io/badge/Docs-GitHub%20Pages-2563eb?style=flat&logo=github)](https://aminmadaniofficial.github.io/aiobale/)
-[![Python](https://img.shields.io/badge/Python-3.8%20--%203.14-3776AB?style=flat&logo=python)](https://www.python.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/aminmadaniofficial/aiobale/blob/main/LICENSE)
+[![PyPI Version](https://img.shields.io/pypi/v/aiobale-py.svg?color=38bdf8)](https://pypi.org/project/aiobale-py/)
+[![Documentation](https://img.shields.io/badge/Docs-GitHub%20Pages-38bdf8?style=flat&logo=github)](https://aminmadaniofficial.github.io/aiobale/)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-zinc.svg)](https://github.com/aminmadaniofficial/aiobale/blob/main/LICENSE)
 
 **Modern, fast, fully asynchronous Python framework for Bale Messenger.**
 
-[📖 Interactive Documentation](https://aminmadaniofficial.github.io/aiobale/) • [📦 PyPI Package](https://pypi.org/project/aiobale-py/) • [🚀 Quickstart](#-quickstart) • [✨ Key Features](#-key-features) • [📁 Ready Examples](#-ready-to-run-examples)
+[Documentation](https://aminmadaniofficial.github.io/aiobale/) • [PyPI](https://pypi.org/project/aiobale-py/) • [Quickstart](#quickstart) • [Features](#key-features) • [Examples](#examples) • [Bale Channel](https://ble.ir/aiobalepy)
 
 </div>
 
 ---
 
-## 🌟 Overview
+## Overview
 
-**Aiobale** (`aiobale-py`) is a high-performance, asynchronous Python framework built on top of `asyncio`, WebSockets, and Protocol Buffers for the **Bale Messenger** platform. Designed with inspiration from modern bot frameworks like `aiogram`, it allows developers to build userbots, official bots, automated services, and group management systems with minimal resource usage and complete type safety.
-
----
-
-
-## ✨ Key Features
-
-- **⚡ Fully Asynchronous:** Built natively on Python `asyncio` for non-blocking I/O and high concurrency.
-- **💬 Interactive Conversations (`Conversation`):** Multi-step question & answer wizard flows with async context managers (`async with client.conversation(...) as conv:`).
-- **📜 History Iterator (`iter_messages`):** Asynchronously iterate and paginate through chat message histories with automated deduplication and chunking.
-- **🧠 Advanced FSM:** Multi-step conversational form management with `State`, `StatesGroup`, `MemoryStorage`, and persistent `SQLiteStorage`.
-- **🛡️ Middlewares & Rate Limiter:** Intercept events and prevent spam using `BaseMiddleware` and the built-in `MessageThrottler`.
-- **⌨️ Fluent Keyboards & Pagination:** Chainable `InlineKeyboardMarkup`, `ReplyKeyboardMarkup`, and `KeyboardPaginator` for multi-page menus.
-- **🔮 Rich Magic Filter (`F`) & Text Filters:** Filter events effortlessly with `F`, `Command`, `IsMedia`, `TextEquals`, `TextContains`, and logical combinators (`and_f`, `or_f`, `invert_f`).
-- **🔀 Modular Routing:** Structure large-scale codebases across multiple files using `Router` and sub-routers.
-- **🌐 Webhook HTTP Server:** Built-in lightweight `AiohttpWebhookServer` with secret token security for serverless and production deployments.
-- **📁 Smart Media & Downloads:** Direct file path (`str`), `Path`, raw `bytes`, and `io.BytesIO` support in all sending methods, plus 1-line `await message.download()`.
-- **🛠️ Command-Line CLI:** Scaffolding tool (`aiobale startproject my_bot`) and interactive phone session login (`aiobale login`).
-- **🛡️ Complete RPC Coverage (80+ Methods):** Full access to Messaging, Groups, Channels, Contacts, Presence, Reactions, and Wallet APIs.
-- **🧩 100% Type-Safe:** Powered by Pydantic v2 for robust data validation and complete IDE autocompletion.
+**aiobale** (`aiobale-py`) is an asynchronous Python framework built on `asyncio`, WebSockets, gRPC-Web, and Protocol Buffers for **Bale Messenger**. Inspired by modern bot frameworks such as `aiogram`, it provides a clean, type-safe architecture for building bots, userbots, automated services, and custom clients.
 
 ---
 
-## 📦 Installation
+## Key Features
+
+- **Pure Asyncio Core:** Non-blocking WebSocket and HTTP transport powered by `aiohttp` and `asyncio`.
+- **Full Protocol Coverage (v0.4.2):** Indexes 62 Bale `Services`, 730 Protobuf RPC models across 54 active service namespaces, and 134 high-level `Client` helper methods, synchronized with `web.bale.ai` (`app_version: 193962`).
+- **Modular Routing & Magic Filters:** Organize handlers across files with `Router`, `Dispatcher`, `F` (`magic-filter`), `Command`, `Regex`, and custom `BaseFilter` classes.
+- **Persistent FSM:** Multi-step state machines with `State`, `StatesGroup`, `MemoryStorage`, and `SQLiteStorage`.
+- **Interactive Conversations & Pagination:** Sequential wizard flows via `async with client.conversation(...)` and history streaming with `client.iter_messages(...)`.
+- **Middlewares & Rate Limiting:** Request/event interception using `BaseMiddleware` and built-in `MessageThrottler`.
+- **Bot & Channel Support:** Seamless messaging to users, bots (`ChatType.BOT` with automatic fallback), groups, supergroups, discussion groups, and channels.
+- **Media, Avatars & Stories:** Streamed uploads and downloads via `FileInput`, profile photo fetching (`load_avatars`), folders, topics, polls, search, and stories.
+- **Keyboards, CLI & Webhooks:** Chainable `InlineKeyboardBuilder`, typed `CallbackData`, `KeyboardPaginator`, `AiohttpWebhookServer`, and `aiobale` CLI scaffolding.
+- **Pydantic v2 Type Safety:** Structured request/response models with full IDE autocompletion.
+
+---
+
+## Installation
 
 ```bash
-# Install officially from PyPI
-pip install aiobale-py
+# Install from PyPI
+pip install -U aiobale-py
 
-# Or install using the ultra-fast uv package manager
-uv pip install aiobale-py
+# Or with uv
+uv add aiobale-py
 
-# Or install the latest development build directly from GitHub
+# Or install directly from GitHub
 pip install git+https://github.com/aminmadaniofficial/aiobale.git
 ```
 
-> **Important:** The package name on PyPI is **`aiobale-py`**, while in your Python code you import it directly as **`aiobale`**:
+> **Note:** The PyPI distribution name is **`aiobale-py`**, while the Python import package is **`aiobale`**:
 > ```python
 > from aiobale import Client, Dispatcher, F, Conversation
 > ```
 
 ---
 
-## 🚀 Quickstart
-
-Create a functional bot in less than 5 minutes:
+## Quickstart
 
 ```python
 import asyncio
-from aiobale import Client, Dispatcher, F
+from aiobale import Client, Dispatcher, F, Command
 from aiobale.types import Message
-from aiobale.filters import IsText
 
 dp = Dispatcher()
-client = Client(dp, session_file="my_bot")
+client = Client(dp, session_file="my_bot.bale")
 
-@dp.message(F.text == "/start")
+
+@dp.message(Command("start"))
 async def start_handler(message: Message):
-    await message.reply("Hello! Welcome to Aiobale 🚀")
+    await message.reply("Welcome to aiobale.")
 
-@dp.message(IsText())
+
+@dp.message(F.text)
 async def echo_handler(message: Message):
     await message.reply(f"You said: {message.text}")
 
+
 async def main():
-    print("Connecting to Bale Messenger...")
     await client.start()
+
 
 if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-When you run this script for the first time in your terminal, it will interactively prompt for your phone number and SMS verification code, then persist the session in `my_bot.bale` for automatic reconnects.
+On the first interactive run, `aiobale` prompts for your phone number and verification code, then persists the session in `my_bot.bale`. For headless or Docker environments, pass `token="..."` directly to `Client(...)`.
 
 ---
 
-## 🎯 Code Showcases
+## Code Examples
 
-### 1. Interactive Linear Conversation (Wizard)
+### 1. Interactive Conversation Wizard
 
 ```python
 from aiobale import Client, Dispatcher, F
 from aiobale.types import Message
 
 dp = Dispatcher()
-client = Client(dp, session_file="wizard_bot")
+client = Client(dp, session_file="wizard_bot.bale")
+
 
 @dp.message(F.text == "/register")
 async def register_flow(msg: Message, client: Client):
@@ -111,32 +110,34 @@ async def register_flow(msg: Message, client: Client):
         await conv.send_message("Please enter your full name:")
         name_msg = await conv.get_response(timeout=60)
 
-        await conv.send_message(f"Nice to meet you, {name_msg.text}! How old are you?")
+        await conv.send_message(f"Nice to meet you, {name_msg.text}. How old are you?")
         age_msg = await conv.get_response(timeout=60)
 
-        await conv.send_message(f"Registration successful! ✅\nName: {name_msg.text}\nAge: {age_msg.text}")
+        await conv.send_message(f"Registration complete. Name: {name_msg.text}, Age: {age_msg.text}")
+
 
 if __name__ == "__main__":
     client.run()
 ```
 
-### 2. Message History Pagination (`iter_messages`)
+### 2. Message History Iteration (`iter_messages`)
 
 ```python
+import asyncio
 from aiobale import Client
 
-client = Client(session_file="my_account")
+client = Client(session_file="my_account.bale")
+
 
 async def backup_chat_history(chat_id: int):
-    print(f"Reading message history for chat {chat_id}...")
     async for message in client.iter_messages(chat_id=chat_id, limit=50):
         if message.text:
             print(f"[{message.date}] {message.sender_id}: {message.text}")
         elif message.document:
-            print(f"[{message.date}] Media attachment: {message.document.name}")
+            print(f"[{message.date}] Attachment: {message.document.name}")
+
 
 if __name__ == "__main__":
-    import asyncio
     asyncio.run(backup_chat_history(123456789))
 ```
 
@@ -147,18 +148,21 @@ from aiobale import Client, Dispatcher, F
 from aiobale.fsm import State, StatesGroup, FSMContext, SQLiteStorage
 from aiobale.types import Message
 
+
 class OrderForm(StatesGroup):
     item = State()
     address = State()
 
-storage = SQLiteStorage("bot_orders.db")
-dp = Dispatcher(storage=storage)
-client = Client(dp, session_file="shop_bot")
+
+dp = Dispatcher(storage=SQLiteStorage("bot_orders.db"))
+client = Client(dp, session_file="shop_bot.bale")
+
 
 @dp.message(F.text == "/order")
 async def start_order(msg: Message, state: FSMContext):
     await state.set_state(OrderForm.item)
-    await msg.reply("What item would you like to purchase?")
+    await msg.reply("What item would you like to order?")
+
 
 @dp.message(OrderForm.item)
 async def process_item(msg: Message, state: FSMContext):
@@ -166,49 +170,65 @@ async def process_item(msg: Message, state: FSMContext):
     await state.set_state(OrderForm.address)
     await msg.reply("Please provide your delivery address:")
 
+
 @dp.message(OrderForm.address)
 async def process_address(msg: Message, state: FSMContext):
     data = await state.get_data()
     await state.clear()
-    await msg.reply(f"Order confirmed! Item: {data.get('item_name')}, Address: {msg.text}")
+    await msg.reply(f"Order confirmed. Item: {data.get('item_name')}, Address: {msg.text}")
+
 
 if __name__ == "__main__":
     client.run()
 ```
 
----
+### 4. High-Level Client & Direct RPC Calls
 
-## 📁 Ready-to-Run Examples
+```python
+from aiobale import Client
+from aiobale.methods import GetUploadLimits
 
-The [`examples/`](examples/) directory contains 6 complete, production-grade scripts demonstrating every core capability:
-
-| Script | Description | Features Covered |
-|---|---|---|
-| [`01_auth_and_echo.py`](examples/01_auth_and_echo.py) | Basics, Echo bot, and authentication | CLI login, Message handlers, Replies |
-| [`02_fsm_registration.py`](examples/02_fsm_registration.py) | User onboarding and state machines | `StatesGroup`, `FSMContext`, `SQLiteStorage` |
-| [`03_shop_and_wallet.py`](examples/03_shop_and_wallet.py) | E-commerce catalog & Bale wallet transfers | `ReplyKeyboardMarkup`, `CallbackData`, Wallet RPC |
-| [`04_webhook_and_server.py`](examples/04_webhook_and_server.py) | Webhook server deployment | `AiohttpWebhookServer`, Secret Token auth |
-| [`05_rate_limiting_and_middleware.py`](examples/05_rate_limiting_and_middleware.py) | Spam prevention and middleware pipelines | `MessageThrottler`, `BaseMiddleware` |
-| [`06_pagination_and_keyboards.py`](examples/06_pagination_and_keyboards.py) | Interactive multi-page keyboards | `KeyboardPaginator`, Grid builders |
+async def demo(client: Client):
+    folders = await client.load_folders(include_muted_unread_peers=True)
+    avatars = await client.load_avatars(user_id=123456)
+    preview = await client.get_link_preview("https://github.com/aminmadaniofficial/aiobale")
+    limits = await client(GetUploadLimits())
+```
 
 ---
 
-## 📚 Comprehensive Documentation
+## Examples
 
-The repository includes a modern, web-based interactive documentation website with zero emojis, custom Lucide icons, Dark/Light modes, live search (`Ctrl+K`), and reference guides for all 80+ methods:
+The [`examples/`](examples/) directory contains ready-to-run scripts covering core workflows:
 
-👉 **[Read the Full Documentation](https://aminmadaniofficial.github.io/aiobale/)**
+| Script | Description |
+|---|---|
+| [`examples/01_quickstart.py`](examples/01_quickstart.py) | Authentication and basic command handling |
+| [`examples/02_fsm_registration.py`](examples/02_fsm_registration.py) | Multi-step registration with `SQLiteStorage` |
+| [`examples/inline_keyboard.py`](examples/inline_keyboard.py) | Inline keyboard markup and callbacks |
+| [`examples/send_file.py`](examples/send_file.py) | Uploading and sending documents/media |
+| [`examples/download_file.py`](examples/download_file.py) | Downloading attachments from messages |
+| [`examples/06_multi_clients.py`](examples/06_multi_clients.py) | Running multiple accounts concurrently with `ClientManager` |
 
 ---
 
-## 👥 Acknowledgements & Special Thanks
+## Documentation & Community
 
-- **Maintainer & Lead Developer:** Modernized, heavily refactored, debugged, and actively maintained by **[Amin Madani](https://github.com/aminmadaniofficial)**.
-- **Core Foundation:** Built upon the foundational work of the original `aiobale` library created by **Alireza Jahani** ([Enalite LD](https://github.com/Enalite)).
-- **Special Thanks (Testing & QA):** Huge thanks to **Mohammad Reza Taghdiri (محمدرضا تقدیری)** for active participation in testing, discovering critical edge-case bugs, and contributing to library stability.
+- **Interactive Documentation:** [https://aminmadaniofficial.github.io/aiobale/](https://aminmadaniofficial.github.io/aiobale/) (134 Client methods & 730 RPC models with `Ctrl+K` search)
+- **PyPI Package:** [https://pypi.org/project/aiobale-py/](https://pypi.org/project/aiobale-py/)
+- **Official Bale Channel:** [@aiobalepy](https://ble.ir/aiobalepy)
+- **Community & Support Group:** [@aiobalepy_chat](https://ble.ir/aiobalepy_chat)
 
 ---
 
-## 📄 License
+## Acknowledgements
 
-Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for more details.
+- **Maintainer & Lead Developer:** Debugged, modernized, expanded, and actively maintained by **[Mohammad Amin Madani Mohammadi (@aminmadani)](https://github.com/aminmadaniofficial)**.
+- **Original Foundation:** Built upon the initial `aiobale` codebase created by **Alireza Jahani** ([Enalite LD](https://github.com/Enalite)).
+- **Testing & QA:** Special thanks to **Mohammad Reza Taghdiri** for active testing, edge-case bug discovery, and stability improvements.
+
+---
+
+## License
+
+Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for details.
