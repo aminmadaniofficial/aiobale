@@ -4,14 +4,10 @@
       <stop offset="0%" stop-color="#111114" />
       <stop offset="100%" stop-color="#16161a" />
     </linearGradient>
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1" />
-    </pattern>
   </defs>
 
   <!-- Matte charcoal container -->
   <rect x="0.5" y="0.5" width="1199" height="259" rx="14" fill="url(#bg)" stroke="#27272a" stroke-width="1" />
-  <rect x="1" y="1" width="1198" height="258" rx="13.5" fill="url(#grid)" />
 
   <!-- Subtle top-right ice-blue pill matching docs theme -->
   <rect x="72" y="54" width="142" height="26" rx="13" fill="#bae6fd" fill-opacity="0.1" stroke="#bae6fd" stroke-opacity="0.25" stroke-width="1" />
