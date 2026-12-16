@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>aiobale — توقف کامل پروژه و آرشیو دائمی</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c0f10;
+      --surface: #121618;
+      --border: rgba(255, 255, 255, 0.09);
+      --ink: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #10b981;
+      --warn: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Vazirmatn', 'Space Grotesk', system-ui, sans-serif;
+      line-height: 1.85;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: rgba(12, 15, 16, 0.9);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+    .badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 4px;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.08);
+    }
+    .nav-link {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--muted);
+      text-decoration: none;
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 6px;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .nav-link:hover {
+      border-color: var(--accent);
+      color: var(--ink);
+    }
+    main {
+      width: 100%;
+      max-width: 820px;
+      margin: 42px auto;
+      padding: 0 20px;
+      flex: 1;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 28px;
+      margin-bottom: 20px;
+    }
+    .panel-warn {
+      border-color: rgba(239, 68, 68, 0.35);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.06), rgba(18, 22, 24, 0.95));
+    }
+    h1 {
+      font-size: 26px;
+      font-weight: 800;
+      margin-bottom: 16px;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: #fca5a5;
+    }
+    p {
+      color: #d1d5db;
+      margin-bottom: 14px;
+      font-size: 15px;
+    }
+    ul {
+      padding-right: 20px;
+      color: #d1d5db;
+      font-size: 14.5px;
+    }
+    li { margin-bottom: 10px; }
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--accent);
+    }
+    .en {
+      direction: ltr;
+      text-align: left;
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+    }
+    .en h2 {
+      color: var(--ink);
+      font-size: 18px;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 18px 24px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>aiobale</span>
+      <span class="badge">ARCHIVED · 2026-12-16</span>
+    </div>
+    <a class="nav-link" href="https://github.com/aminmadaniofficial/aiobale" target="_blank" rel="noopener">GitHub</a>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h1>توقف کامل پروژه و آرشیو دائمی</h1>
+      <p>سلام،</p>
+      <p>
+        من و علیرضا جهانی این پروژه را صرفاً با نیت کمک به جامعه‌ی توسعه‌دهندگان و یادگیری فنی شروع و توسعه دادیم.
+        هیچ‌وقت فکر نمی‌کردیم از امکاناتی که در این ابزار پیاده‌سازی شده بود، بیشتر برای کلاهبرداری، مزاحمت و سوءاستفاده استفاده شود.
+      </p>
+      <p>
+        از طرفی، مهندسی معکوس و استفاده از پروتکل‌های داخلی در قوانین پیام‌رسان بله صراحتاً غیرمجاز و ممنوع است.
+        با در نظر گرفتن این موارد، احترام به قوانین پلتفرم و جلوگیری از هرگونه سوءاستفاده احتمالی، ادامه و نگهداری این پروژه را برای همیشه کنار می‌گذارم.
+      </p>
+      <p>
+        این مخزن پیش‌تر توسط علیرضا جهانی حذف شده بود و از تاریخ
+        <strong>۱۶ دسامبر ۲۰۲۶ (۲۵ آذر ۱۴۰۵)</strong>
+        توسط من (<strong>محمدامین مدنی محمدی</strong>) نیز به‌صورت کامل متوقف و تمام کدهای آن از گیتهاب و PyPI پاک شده و مخزن آرشیو شده است.
+      </p>
+    </section>
+
+    <section class="panel panel-warn">
+      <h2>هشدار امنیتی مهم</h2>
+      <ul>
+        <li>
+          هرگونه نسخه، فورک، ریپازیتوری یا پکیجی که از این به بعد تحت نام <code>aiobale</code> یا <code>aiobale-py</code>
+          در گیتهاب، PyPI، تلگرام یا بله منتشر شود، <strong>به هیچ وجه توسط من یا علیرضا تایید نمی‌شود</strong> و ممکن است
+          <strong>مخرب و حاوی بدافزار یا تروجان</strong> باشد. لطفاً به هیچ عنوان از آن‌ها استفاده نکنید و اطلاعات حساب خودتان را در اختیارشان نگذارید.
+        </li>
+        <li>
+          نام پکیج <code>aiobale-py</code> روی PyPI صرفاً به‌صورت یک صفحه‌ی خالی برای جلوگیری از سوءاستفاده و انتشار کد مخرب توسط افراد ناشناس نگه داشته شده و هیچ کد اجرایی در آن باقی نمانده است.
+        </li>
+        <li>
+          برای ساخت ربات‌های مجاز روی بله، لطفاً فقط از <strong>API رسمی ربات‌های بله</strong> (<code>@botfather</code>) استفاده کنید.
+        </li>
+      </ul>
+    </section>
+
+    <section class="panel en">
+      <h2>Notice — Project Discontinued &amp; Permanently Archived</h2>
+      <p>
+        This project (<code>aiobale</code> / <code>aiobale-py</code>), originally initiated by Alireza Jahani and later maintained by
+        Mohammad Amin Madani Mohammadi, was built strictly to help the developer community. Unfortunately, it became clear that tools of
+        this kind were being misused for fraud and abuse, and reverse engineering / unofficial client automation is explicitly prohibited under
+        Bale Messenger's Terms of Service.
+      </p>
+      <p>
+        As of <strong>December 16, 2026</strong>, all source code and releases have been permanently removed from GitHub and PyPI,
+        and this repository is archived.
+      </p>
+      <p>
+        <strong>Security Warning:</strong> Any version, fork, or package distributed under the name <code>aiobale</code> or
+        <code>aiobale-py</code> anywhere is <strong>not</strong> endorsed by us and may contain malware or trojans. Do not install or run them.
+        For legitimate bots, use Bale's official Bot API (<code>@botfather</code>).
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    aiobale · Permanently Archived on December 16, 2026
+  </footer>
+</body>
+</html>
