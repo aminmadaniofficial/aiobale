@@ -282,11 +282,52 @@ def encode_bser_bytes(field: int, data: bytes) -> bytes:
     return _encode_varint((field << 3) | 2) + _encode_varint(len(data)) + data
 
 
+def encode_bser_varint(field: int, value: int) -> bytes:
+    """Encodes a varint Bser/Protobuf field `(field << 3 | 0) + varint(value)`."""
+    return _encode_varint(field << 3) + _encode_varint(value & 0xFFFFFFFFFFFFFFFF)
+
+
+def encode_android_metadata(
+    session_id: int,
+    *,
+    app_version: int = 193962,
+    sdk_version: int = 34,
+    os_type: str = "Android",
+    os_version: str = "14",
+) -> bytes:
+    """
+    Encodes Bale Android `MapValue` (`j41` / `k41`) metadata attached as field 3 of `xpk`.
+    Prevents Bale's backend from treating `StartPhoneAuth` as an outdated Android client.
+    """
+    def _wrap_string(val: str) -> bytes:
+        return encode_bser_varint(1, 1) + encode_bser_bytes(2, encode_bser_bytes(1, val.encode("utf-8")))
+
+    def _wrap_int32(val: int) -> bytes:
+        return encode_bser_varint(1, 2) + encode_bser_bytes(2, encode_bser_varint(1, val))
+
+    def _wrap_int64(val: int) -> bytes:
+        return encode_bser_varint(1, 3) + encode_bser_bytes(2, encode_bser_varint(1, val))
+
+    items = [
+        ("sdk_version", _wrap_int32(sdk_version)),
+        ("app_version", _wrap_int32(app_version)),
+        ("session_id", _wrap_int64(session_id)),
+        ("os_type", _wrap_string(os_type)),
+        ("os_version", _wrap_string(os_version)),
+    ]
+    out = bytearray()
+    for key, wrapped_val in items:
+        item = encode_bser_bytes(1, key.encode("utf-8")) + encode_bser_bytes(2, wrapped_val)
+        out += encode_bser_bytes(1, item)
+    return bytes(out)
+
+
 def build_proto_rpc_box(
     method: str,
     payload: bytes,
     *,
     header: int = PROTO_RPC_HEADER,
+    metadata: Optional[bytes] = None,
 ) -> bytes:
     """
     Wraps a Bale gRPC/Protobuf RPC call inside Actor `RequestBox(RpcRequest(63639, Proto))`.
@@ -294,6 +335,8 @@ def build_proto_rpc_box(
     `method` must include a leading slash (e.g., `"/bale.auth.v1.Auth/StartPhoneAuth"`).
     """
     xpk = encode_bser_bytes(1, method.encode("utf-8")) + encode_bser_bytes(2, payload)
+    if metadata:
+        xpk += encode_bser_bytes(3, metadata)
     p8l = bytes([PROTO_RPC_REQUEST]) + struct.pack(">I", header) + _encode_varint(len(xpk)) + xpk
     return bytes([PROTO_REQUEST_BOX]) + _encode_varint(len(p8l)) + p8l
 
@@ -821,7 +864,8 @@ class ActorTcpSession:
         if self.keys is None or not self.connected:
             await self.ensure_encrypted_session()
         req_mid = self._alloc_msg_id()
-        box = build_proto_rpc_box(method, payload, header=header)
+        meta = encode_android_metadata(self.session_id)
+        box = build_proto_rpc_box(method, payload, header=header, metadata=meta)
         try:
             await self.send_encrypted_message(box, message_id=req_mid)
             for _ in range(max_frames):

@@ -264,6 +264,12 @@ def test_actor_proto_rpc_box_and_response_box():
     assert b"/bale.auth.v1.Auth/StartPhoneAuth" in box
     assert struct.pack(">I", PROTO_RPC_HEADER) in box
 
+    from aiobale.client.session.actor_tcp import encode_android_metadata
+    meta = encode_android_metadata(123456)
+    assert b"app_version" in meta and b"sdk_version" in meta and b"Android" in meta
+    box_with_meta = build_proto_rpc_box("/bale.auth.v1.Auth/StartPhoneAuth", b"\x08\x01", metadata=meta)
+    assert b"app_version" in box_with_meta and len(box_with_meta) > len(box)
+
     # Simulate gzipped RpcError from live Bale Android server
     err_inner = (
         b"\x02"
