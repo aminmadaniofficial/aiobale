@@ -168,3 +168,18 @@ async def test_client_group_call_session_leaves_on_exit():
 
     client.join_group_call.assert_awaited_once_with(call_id=777, name="Test")
     client.leave_group_call.assert_awaited_once_with(call_id=777, end=False)
+
+
+def test_actor_tcp_frame_roundtrip_and_crc():
+    from aiobale.client.session import pack_actor_frame, unpack_actor_frame
+
+    raw = pack_actor_frame(package_index=3, header=0x01, body=b"\x00\x00\x00\x00\x07\x5b\xcd\x15")
+    frame = unpack_actor_frame(raw)
+    assert frame.package_index == 3
+    assert frame.header == 0x01
+    assert frame.body == b"\x00\x00\x00\x00\x07\x5b\xcd\x15"
+    assert frame.verify_crc() is True
+
+    corrupted = raw[:-1] + bytes([raw[-1] ^ 0xFF])
+    bad_frame = unpack_actor_frame(corrupted)
+    assert bad_frame.verify_crc() is False
