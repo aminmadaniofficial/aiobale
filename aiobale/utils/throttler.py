@@ -5,6 +5,20 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Union
 
 
+def is_rate_limit_error(exc: BaseException) -> bool:
+    """Returns True if the exception indicates a server rate-limit or flood-wait."""
+    msg = str(exc).upper()
+    return any(
+        token in msg
+        for token in ("RATE_LIMIT", "TOO_MANY_REQUESTS", "FLOOD_WAIT", "429")
+    )
+
+
+def backoff_seconds(attempt: int, base: float = 1.0, cap: float = 30.0) -> float:
+    """Computes bounded exponential backoff delay in seconds."""
+    return min(cap, base * (2 ** max(0, attempt - 1)))
+
+
 @dataclass
 class BroadcastResult:
     """Result summary of a broadcast operation."""

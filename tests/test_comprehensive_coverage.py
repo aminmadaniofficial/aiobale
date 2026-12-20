@@ -14,6 +14,7 @@ from aiobale.methods.base import BaleMethod
 from aiobale.utils.grpc_post import add_header, clean_grpc
 from aiobale.utils.int64 import decode_list
 from aiobale.utils.protobuf import ProtoBuf
+from aiobale.utils.throttler import backoff_seconds, is_rate_limit_error
 
 
 def _iter_method_subclasses():
@@ -105,3 +106,51 @@ async def test_client_extended_rpc_wrappers():
     for call in mock_req.await_args_list:
         method = call.kwargs["method"]
         assert isinstance(method, BaleMethod)
+
+
+@pytest.mark.asyncio
+async def test_client_rate_limit_backoff_and_transport():
+    assert is_rate_limit_error(RuntimeError("RATE_LIMIT exceeded")) is True
+    assert is_rate_limit_error(RuntimeError("TOO_MANY_REQUESTS")) is True
+    assert is_rate_limit_error(RuntimeError("normal error")) is False
+    assert backoff_seconds(1) == 1.0
+    assert backoff_seconds(3) == 4.0
+
+    with pytest.raises(NotImplementedError):
+        Client(transport="android")
+
+    assert len(Client.ANDROID_ENDPOINTS) >= 4
+
+    client = Client(rate_limit=0.01, auto_backoff=True)
+    client._ensure_token_exists = AsyncMock()
+    calls = 0
+
+    async def flaky_post(**kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("RATE_LIMIT_EXCEEDED")
+        return {"ok": True}
+
+    client.session.post = flaky_post
+    res = await client.get_bill_menu()
+    assert res == {"ok": True}
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_client_reply_naturally_lifecycle():
+    client = Client()
+    client.seen_chat = AsyncMock()
+    client.start_typing = AsyncMock()
+    client.stop_typing = AsyncMock()
+    client.send_message = AsyncMock(return_value={"id": 42})
+
+    msg = SimpleNamespace(chat_id=999, chat_type=ChatType.PRIVATE, date=1700000000)
+    res = await client.reply_naturally(msg, "سلام!", typing_delay=0.0, mark_read=True)
+
+    assert res == {"id": 42}
+    client.seen_chat.assert_awaited_once()
+    client.start_typing.assert_awaited_once()
+    client.stop_typing.assert_awaited_once()
+    client.send_message.assert_awaited_once()

@@ -8,6 +8,7 @@ import json
 import pathlib
 import signal
 import sys
+import time
 import aiofiles
 import os
 from typing import (
@@ -32,6 +33,7 @@ from contextlib import asynccontextmanager, suppress
 from .session import AiohttpSession, BaseSession
 from ..exceptions import AiobaleError, BaleError
 from ..utils import parse_jwt, generate_id, clean_grpc, extract_join_token
+from ..utils.throttler import backoff_seconds, is_rate_limit_error
 from ..methods import (
     SendMessage,
     BaleMethod,
@@ -457,7 +459,18 @@ class Client:
         show_update_errors: bool = False,
         token: Optional[str] = None,
         phone_number: Optional[Union[str, int]] = None,
+        rate_limit: Optional[float] = None,
+        auto_backoff: bool = True,
+        transport: Literal["web", "android"] = "web",
     ):
+        if transport not in ("web", "android"):
+            raise ValueError("transport must be 'web' or 'android'")
+        if transport == "android" and session is None:
+            raise NotImplementedError(
+                "Built-in native Android Actor/MTProto TCP+TLS session is not implemented yet; "
+                "use transport='web' or pass a custom BaseSession."
+            )
+
         if session is None:
             session = AiohttpSession(
                 user_agent=user_agent,
@@ -471,6 +484,11 @@ class Client:
         self._lifespan: LifespanType = lifespan or default_lifespan
         self._proxy = proxy
         self._user_agent = user_agent
+        self.transport: Literal["web", "android"] = transport
+        self._rate_limit = rate_limit
+        self._auto_backoff = auto_backoff
+        self._rate_lock = asyncio.Lock()
+        self._last_rpc_at = 0.0
 
         self._ping_task = None
         self._ping_id = 0
@@ -594,14 +612,41 @@ class Client:
                 auth_cli = PhoneLoginCLI(self)
                 await auth_cli.start()
 
-    async def __call__(self, method: BaleMethod[BaleType]):
-        if not self.session.running:
-            await self._ensure_token_exists()
-            return await self.session.post(
-                method=method, just_bale_type=True, token=self.__token
-            )
+    ANDROID_ENDPOINTS: Final[Tuple[Tuple[str, int, str], ...]] = (
+        ("rpc-ssl.bale.ai", 443, "2.189.68.126"),
+        ("ep.bale.ai", 443, "2.189.68.126"),
+        ("rpc-ssl-c001.bale.ai", 443, "2.189.68.117"),
+        ("rpc-ssl-c002.bale.ai", 443, "2.189.68.117"),
+        ("rpc-ssl-c002.ble.ir", 443, "2.189.68.117"),
+    )
 
-        return await self.session.make_request(method)
+    async def __call__(self, method: BaleMethod[BaleType]):
+        max_attempts = 3 if self._auto_backoff else 1
+        for attempt in range(1, max_attempts + 1):
+            if self._rate_limit and self._rate_limit > 0:
+                async with self._rate_lock:
+                    now = time.monotonic()
+                    wait = self._rate_limit - (now - self._last_rpc_at)
+                    if wait > 0:
+                        await asyncio.sleep(wait)
+                    self._last_rpc_at = time.monotonic()
+
+            try:
+                if not self.session.running:
+                    await self._ensure_token_exists()
+                    return await self.session.post(
+                        method=method, just_bale_type=True, token=self.__token
+                    )
+                return await self.session.make_request(method)
+            except Exception as exc:
+                if (
+                    attempt < max_attempts
+                    and self._auto_backoff
+                    and is_rate_limit_error(exc)
+                ):
+                    await asyncio.sleep(backoff_seconds(attempt))
+                    continue
+                raise
 
     async def _cleanup_session(self):
         if self.session and not self.session.is_closed():
@@ -5159,4 +5204,64 @@ class Client:
     async def get_organization_contacts(self) -> Any:
         """Fetches organizational contacts for the active account."""
         return await self(GetUserOrganizationalContacts())
+
+    # --- Standard Client Lifecycle Helpers ---
+
+    async def reply_naturally(
+        self,
+        message: Union[Message, InfoMessage, OtherMessage],
+        text: str,
+        *,
+        typing_delay: Optional[float] = None,
+        mark_read: bool = True,
+        **kwargs: Any,
+    ) -> MessageResponse:
+        """
+        Replies to a message following normal client lifecycle behavior:
+        marks chat read (optional), sends typing indicator, pauses briefly,
+        stops typing, and sends the reply.
+        """
+        chat = getattr(message, "chat", None)
+        chat_id = getattr(message, "chat_id", None) or (
+            getattr(chat, "id", None) if chat is not None else None
+        )
+        chat_type = getattr(message, "chat_type", None) or (
+            getattr(chat, "type", ChatType.PRIVATE)
+            if chat is not None
+            else ChatType.PRIVATE
+        )
+        if chat_id is None:
+            raise ValueError("Cannot determine chat_id from message")
+
+        if mark_read:
+            msg_date = getattr(message, "date", None)
+            if msg_date is not None:
+                with suppress(Exception):
+                    await self.seen_chat(
+                        chat_id=chat_id,
+                        chat_type=chat_type,
+                        message_date=msg_date,
+                    )
+
+        with suppress(Exception):
+            await self.start_typing(chat_id=chat_id, chat_type=chat_type)
+
+        delay = (
+            typing_delay
+            if typing_delay is not None
+            else min(2.0, max(0.35, len(text) * 0.025))
+        )
+        if delay > 0:
+            await asyncio.sleep(delay)
+
+        with suppress(Exception):
+            await self.stop_typing(chat_id=chat_id, chat_type=chat_type)
+
+        return await self.send_message(
+            text=text,
+            chat_id=chat_id,
+            chat_type=chat_type,
+            reply_to=message,
+            **kwargs,
+        )
 
