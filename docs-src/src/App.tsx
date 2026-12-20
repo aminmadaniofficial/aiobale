@@ -460,8 +460,29 @@ export function App() {
             <div className="release-timeline">
               <div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold text-zinc-100">v0.5.0</span>
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.5.1</span>
                   <span className="release-label" lang="en">Latest</span>
+                </div>
+                <ul className="release-notes">
+                  <li>
+                    افزودن <span className="font-mono text-zinc-200">rate_limit</span> و{" "}
+                    <span className="font-mono text-zinc-200">auto_backoff</span> به <span className="font-mono">Client</span> برای کنترل نرخ درخواست‌ها و مکث نمایی خودکار.
+                  </li>
+                  <li>
+                    افزودن <span className="font-mono text-zinc-200">reply_naturally()</span> (چرخه استاندارد seen + typing + پاسخ) و{" "}
+                    <span className="font-mono text-zinc-200">group_call_session()</span> (مدیریت تمیز ورود و خروج از تماس گروهی).
+                  </li>
+                  <li>
+                    افزودن انتخاب ترنسپورت (<span className="font-mono">transport="web" | "android"</span>)، ثابت{" "}
+                    <span className="font-mono">ANDROID_ENDPOINTS</span> و تغییر لایسنس به <span className="font-mono">MITNC-1.0</span> (۹۰ تست پاس‌شده).
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.5.0</span>
+                  <span className="release-label" lang="en">Release</span>
                 </div>
                 <ul className="release-notes">
                   <li>

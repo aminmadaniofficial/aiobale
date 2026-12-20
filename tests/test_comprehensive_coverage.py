@@ -154,3 +154,17 @@ async def test_client_reply_naturally_lifecycle():
     client.start_typing.assert_awaited_once()
     client.stop_typing.assert_awaited_once()
     client.send_message.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_client_group_call_session_leaves_on_exit():
+    client = Client()
+    client.join_group_call = AsyncMock(return_value={"ws_url": "wss://call.bale.ai", "token": "t"})
+    client.get_call_state = AsyncMock(return_value={"active": True})
+    client.leave_group_call = AsyncMock(return_value=SimpleNamespace(ok=True))
+
+    async with client.group_call_session(777, name="Test", poll_interval=None) as info:
+        assert info["ws_url"] == "wss://call.bale.ai"
+
+    client.join_group_call.assert_awaited_once_with(call_id=777, name="Test")
+    client.leave_group_call.assert_awaited_once_with(call_id=777, end=False)

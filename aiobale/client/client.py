@@ -5265,3 +5265,38 @@ class Client:
             **kwargs,
         )
 
+    @asynccontextmanager
+    async def group_call_session(
+        self,
+        call_id: int,
+        *,
+        name: Optional[str] = None,
+        poll_interval: Optional[float] = 15.0,
+        end_on_exit: bool = False,
+    ) -> AsyncGenerator[Dict[str, Any], None]:
+        """
+        Async context manager that joins a group/Meet call, optionally polls
+        `get_call_state` in the background, and always leaves cleanly on exit.
+        """
+        info = await self.join_group_call(call_id=call_id, name=name)
+        poll_task: Optional[asyncio.Task[Any]] = None
+
+        async def _poll_loop() -> None:
+            while True:
+                await asyncio.sleep(poll_interval or 15.0)
+                with suppress(Exception):
+                    await self.get_call_state(call_id)
+
+        if poll_interval and poll_interval > 0:
+            poll_task = asyncio.create_task(_poll_loop())
+
+        try:
+            yield info
+        finally:
+            if poll_task is not None:
+                poll_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await poll_task
+            with suppress(Exception):
+                await self.leave_group_call(call_id=call_id, end=end_on_exit)
+
