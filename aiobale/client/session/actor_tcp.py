@@ -10,6 +10,10 @@ import zlib
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from cryptography.hazmat.primitives.asymmetric import x25519
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
 from .base import DEFAULT_TIMEOUT
 
 HEADER_PROTO_PACKAGE = 0x00
@@ -58,6 +62,121 @@ def _decode_varint(data: bytes, offset: int) -> Tuple[int, int]:
         if not (b & 0x80):
             return val, offset
         shift += 7
+
+
+def bale_prf(secret: bytes, label: str, seed: bytes, length: int = 256) -> bytes:
+    """
+    Bale Android Actor MTProto PRF (verified bit-for-bit against live `ResponseDoDH`).
+
+    A(0) = label + seed
+    A(i+1) = HMAC-SHA256(secret, A(i))
+    block(i) = SHA-256(secret || A(i+1) || label || seed)
+    """
+    p = label.encode("utf-8") + seed
+    a = p
+    out = b""
+    while len(out) < length:
+        a = hmac.new(secret, a, hashlib.sha256).digest()
+        out += hashlib.sha256(secret + a + p).digest()
+    return out[:length]
+
+
+@dataclass
+class ActorKeys:
+    auth_id: int
+    master_secret: bytes
+    client_mac_key: bytes
+    server_mac_key: bytes
+    client_key: bytes
+    server_key: bytes
+    client_mac_key_2: bytes
+    server_mac_key_2: bytes
+    client_key_2: bytes
+    server_key_2: bytes
+
+    @classmethod
+    def from_master_secret(cls, master_secret: bytes) -> ActorKeys:
+        if len(master_secret) != 256:
+            raise ValueError("master_secret must be 256 bytes")
+        (auth_id,) = struct.unpack(">q", hashlib.sha256(master_secret).digest()[:8])
+        return cls(
+            auth_id=auth_id,
+            master_secret=master_secret,
+            client_mac_key=master_secret[0:32],
+            server_mac_key=master_secret[32:64],
+            client_key=master_secret[64:96],
+            server_key=master_secret[96:128],
+            client_mac_key_2=master_secret[128:160],
+            server_mac_key_2=master_secret[160:192],
+            client_key_2=master_secret[192:224],
+            server_key_2=master_secret[224:256],
+        )
+
+
+def cbc_hmac_encrypt(
+    enc_key: bytes,
+    mac_key: bytes,
+    header: bytes,
+    iv: bytes,
+    content: bytes,
+) -> bytes:
+    """Actor `CBCHmacBox.encryptPackage`: MAC-then-encrypt with AES-256-CBC + HMAC-SHA256."""
+    if len(iv) != 16:
+        raise ValueError("IV must be 16 bytes")
+    total_len = 4 + len(content) + 32 + 1
+    pad_len = (32 - (total_len % 32)) % 32
+    total_len += pad_len
+
+    buf = bytearray(total_len)
+    buf[0:4] = struct.pack(">I", len(content))
+    buf[4 : 4 + len(content)] = content
+    mac = hmac.new(mac_key, header + iv + bytes(buf[: 4 + len(content)]), hashlib.sha256).digest()
+    buf[4 + len(content) : 4 + len(content) + 32] = mac
+    for i in range(pad_len):
+        buf[total_len - pad_len - 1 + i] = pad_len
+    buf[total_len - 1] = pad_len
+
+    cipher = Cipher(algorithms.AES(enc_key), modes.CBC(iv))
+    enc = cipher.encryptor()
+    return enc.update(bytes(buf)) + enc.finalize()
+
+
+def cbc_hmac_decrypt(
+    enc_key: bytes,
+    mac_key: bytes,
+    header: bytes,
+    iv: bytes,
+    encrypted_content: bytes,
+) -> bytes:
+    """Actor `CBCHmacBox.decryptPackage`: decrypts and verifies HMAC-SHA256."""
+    if len(iv) != 16:
+        raise ValueError("IV must be 16 bytes")
+    cipher = Cipher(algorithms.AES(enc_key), modes.CBC(iv))
+    dec = cipher.decryptor()
+    plain = dec.update(encrypted_content) + dec.finalize()
+    (length,) = struct.unpack(">I", plain[:4])
+    if 4 + length + 32 >= len(plain):
+        raise ValueError("Corrupted CBCHmacBox length")
+    expected_mac = hmac.new(
+        mac_key, header + iv + plain[: 4 + length], hashlib.sha256
+    ).digest()
+    actual_mac = plain[4 + length : 4 + length + 32]
+    if not hmac.compare_digest(expected_mac, actual_mac):
+        raise ValueError("Invalid CBCHmacBox HMAC")
+    return plain[4 : 4 + length]
+
+
+def pack_encrypted_cbc(iv: bytes, ciphertext: bytes) -> bytes:
+    return _encode_varint(len(iv)) + iv + _encode_varint(len(ciphertext)) + ciphertext
+
+
+def unpack_encrypted_cbc(data: bytes) -> Tuple[bytes, bytes]:
+    iv_len, off = _decode_varint(data, 0)
+    iv = data[off : off + iv_len]
+    off += iv_len
+    ct_len, off = _decode_varint(data, off)
+    ct = data[off : off + ct_len]
+    return iv, ct
 
 
 def prf_sha256(secret: bytes, label: str, seed: bytes, length: int = 256) -> bytes:
@@ -218,6 +337,10 @@ class ActorTcpSession:
         self.server_time_ms: Optional[int] = None
         self.peer_cert_sha256: Optional[str] = None
         self.connected = False
+        self.keys: Optional[ActorKeys] = None
+        self.session_id: int = int.from_bytes(os.urandom(8), "big", signed=False)
+        self._out_seq = 0
+        self._in_seq = 0
 
     def _next_index(self) -> int:
         idx = self._pkg_index
@@ -366,6 +489,126 @@ class ActorTcpSession:
                 _, _, _, inner = unpack_proto_package(frame.body)
                 return parse_do_dh_response(inner)
         raise TimeoutError("Did not receive ResponseDoDH (0xE7)")
+
+    async def create_auth_key(
+        self,
+        trusted_public_key_hex: str = ANDROID_TRUSTED_KEY_HEX,
+    ) -> ActorKeys:
+        """
+        Runs the complete Actor MTProto DH exchange (`0xE0 -> 0xE1 -> 0xEA -> 0xE7`),
+        verifies the 256-byte `client finished` digest bit-for-bit against the server,
+        and caches `self.keys` (`auth_id` + 256-byte `master_secret`).
+        """
+        server_pub = bytes.fromhex(trusted_public_key_hex)
+        key_id = hashlib.sha256(server_pub).digest()[:8]
+
+        sa = await self.start_auth()
+        if key_id not in sa.key_ids:
+            raise RuntimeError(
+                f"Trusted key_id {key_id.hex()} not offered by server: {[k.hex() for k in sa.key_ids]}"
+            )
+
+        priv = x25519.X25519PrivateKey.generate()
+        pub = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        client_nonce = os.urandom(32)
+        dh = await self.request_dh(sa.random_id, key_id, client_nonce, pub)
+        if dh.random_id != sa.random_id:
+            raise RuntimeError("ResponseDoDH random_id mismatch")
+
+        pre_master = priv.exchange(x25519.X25519PublicKey.from_public_bytes(server_pub))
+        nonce = client_nonce + sa.server_nonce
+        master_secret = bale_prf(pre_master, "master secret", nonce, 256)
+        verify_local = bale_prf(master_secret, "client finished", nonce, 256)
+        if not hmac.compare_digest(verify_local, dh.verify):
+            raise RuntimeError("ResponseDoDH verify digest mismatch")
+
+        self.keys = ActorKeys.from_master_secret(master_secret)
+        self._out_seq = 0
+        self._in_seq = 0
+        return self.keys
+
+    async def send_encrypted_message(
+        self,
+        payload: bytes,
+        *,
+        message_id: Optional[int] = None,
+    ) -> int:
+        """Encrypts and sends a `ProtoMessage` using Actor's double `CBCHmacBox`."""
+        if self.keys is None:
+            raise RuntimeError("Auth key not created yet; call create_auth_key() first")
+        seq = self._out_seq
+        self._out_seq += 1
+        seq_bytes = struct.pack(">Q", seq)
+        msg_id = (
+            message_id
+            if message_id is not None
+            else int.from_bytes(os.urandom(8), "big", signed=False)
+        )
+        inner = struct.pack(">Q", msg_id) + _encode_varint(len(payload)) + payload
+
+        iv2 = os.urandom(16)
+        ct2 = cbc_hmac_encrypt(
+            self.keys.client_key_2,
+            self.keys.client_mac_key_2,
+            seq_bytes,
+            iv2,
+            inner,
+        )
+        pkg2 = pack_encrypted_cbc(iv2, ct2)
+
+        iv1 = os.urandom(16)
+        ct1 = cbc_hmac_encrypt(
+            self.keys.client_key,
+            self.keys.client_mac_key,
+            seq_bytes,
+            iv1,
+            pkg2,
+        )
+        pkg1 = pack_encrypted_cbc(iv1, ct1)
+
+        enc_pkg = seq_bytes + _encode_varint(len(pkg1)) + pkg1
+        outer = struct.pack(">qQ", self.keys.auth_id, self.session_id) + enc_pkg
+        return await self._send_raw(HEADER_PROTO_PACKAGE, outer)
+
+    async def recv_encrypted_message(self) -> Tuple[int, bytes]:
+        """Receives and decrypts the next encrypted `ProtoMessage` `(message_id, payload)`."""
+        if self.keys is None:
+            raise RuntimeError("Auth key not created yet; call create_auth_key() first")
+        for _ in range(8):
+            frame = await self.read_frame()
+            if frame.header == HEADER_ACK:
+                continue
+            if frame.header != HEADER_PROTO_PACKAGE:
+                continue
+            await self.send_ack(frame.package_index)
+            data = frame.body
+            auth_id, _sess_id, seq = struct.unpack(">qQQ", data[:24])
+            if auth_id != self.keys.auth_id:
+                raise RuntimeError("Unexpected auth_id in encrypted frame")
+            seq_bytes = struct.pack(">Q", seq)
+            plen, off = _decode_varint(data, 24)
+            pkg1 = data[off : off + plen]
+            iv1, ct1 = unpack_encrypted_cbc(pkg1)
+            pkg2 = cbc_hmac_decrypt(
+                self.keys.server_key,
+                self.keys.server_mac_key,
+                seq_bytes,
+                iv1,
+                ct1,
+            )
+            iv2, ct2 = unpack_encrypted_cbc(pkg2)
+            inner = cbc_hmac_decrypt(
+                self.keys.server_key_2,
+                self.keys.server_mac_key_2,
+                seq_bytes,
+                iv2,
+                ct2,
+            )
+            self._in_seq = seq + 1
+            (msg_id,) = struct.unpack(">Q", inner[:8])
+            mlen, moff = _decode_varint(inner, 8)
+            return msg_id, inner[moff : moff + mlen]
+        raise TimeoutError("Did not receive encrypted ProtoMessage")
 
     async def close(self) -> None:
         self.connected = False

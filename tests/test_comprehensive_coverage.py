@@ -218,3 +218,28 @@ def test_actor_proto_package_and_start_auth_parsing():
 
     derived = prf_sha256(b"secret", "master secret", b"nonce", 64)
     assert len(derived) == 64
+
+
+def test_actor_keys_and_cbc_hmac_box_roundtrip():
+    from aiobale.client.session import (
+        ActorKeys,
+        bale_prf,
+        cbc_hmac_decrypt,
+        cbc_hmac_encrypt,
+        pack_encrypted_cbc,
+        unpack_encrypted_cbc,
+    )
+
+    master = bale_prf(b"p" * 32, "master secret", b"n" * 64, 256)
+    keys = ActorKeys.from_master_secret(master)
+    assert len(keys.client_key) == 32
+    assert len(keys.server_mac_key) == 32
+    assert keys.auth_id != 0
+
+    hdr = b"\x00" * 8
+    iv = b"\x11" * 16
+    ct = cbc_hmac_encrypt(keys.client_key, keys.client_mac_key, hdr, iv, b"hello actor")
+    pkg = pack_encrypted_cbc(iv, ct)
+    u_iv, u_ct = unpack_encrypted_cbc(pkg)
+    assert u_iv == iv
+    assert cbc_hmac_decrypt(keys.client_key, keys.client_mac_key, hdr, u_iv, u_ct) == b"hello actor"
