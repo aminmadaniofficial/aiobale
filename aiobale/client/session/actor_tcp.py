@@ -9,12 +9,14 @@ import ssl
 import struct
 import zlib
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple, Union
 
 from cryptography.hazmat.primitives.asymmetric import x25519
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+from ...exceptions import BaleError
+from ...utils import ProtoBuf
 from .base import DEFAULT_TIMEOUT
 
 HEADER_PROTO_PACKAGE = 0x00
@@ -38,8 +40,11 @@ PROTO_RPC_OK = 0x01
 PROTO_RPC_ERROR = 0x02
 PROTO_REQUEST_BOX = 0x03
 PROTO_RESPONSE_BOX = 0x04
+PROTO_UPDATE_BOX = 0x05
+PROTO_CONTAINER = 0x0A
 PROTO_NEW_SESSION = 0x0C
 PROTO_SESSION_HELLO = 0x0F
+PROTO_SESSION_LOST = 0x10
 PROTO_RPC_HEADER = 63639
 
 ANDROID_DEFAULT_HOST = "rpc-ssl-c002.bale.ai"
@@ -360,6 +365,28 @@ def parse_response_box(payload: bytes) -> ActorRpcResponse:
     raise ValueError(f"Unexpected ResponseBox inner type: {hex(kind)}")
 
 
+def parse_update_box(payload: bytes) -> bytes:
+    """Extracts the raw inner update bytes from Actor `UpdateBox` (0x05)."""
+    if not payload or payload[0] != PROTO_UPDATE_BOX:
+        raise ValueError(f"Expected UpdateBox (0x05), got {payload[:1].hex()}")
+    body, _ = _read_len_bytes(payload, 1)
+    return body
+
+
+def unpack_container(payload: bytes) -> List[Tuple[int, bytes]]:
+    """Unpacks an Actor `Container` (0x0A) into a list of `(message_id, body)` tuples."""
+    if not payload or payload[0] != PROTO_CONTAINER:
+        raise ValueError(f"Expected Container (0x0A), got {payload[:1].hex()}")
+    count, offset = _decode_varint(payload, 1)
+    items: List[Tuple[int, bytes]] = []
+    for _ in range(count):
+        (msg_id,) = struct.unpack(">Q", payload[offset : offset + 8])
+        offset += 8
+        body, offset = _read_len_bytes(payload, offset)
+        items.append((msg_id, body))
+    return items
+
+
 def parse_do_dh_response(payload: bytes) -> DoDhResult:
     """Parses Bale Actor `ResponseDoDH` (0xE7)."""
     if not payload or payload[0] != PROTO_DH_RESP:
@@ -442,9 +469,21 @@ class ActorTcpSession:
         self._in_seq = 0
         self._next_msg_id = 1
         self._client = None
+        self.encoder = ProtoBuf().encode
+        self.decoder = ProtoBuf().decode
+        self._keepalive_task: Optional[asyncio.Task] = None
+        self._update_callback: Optional[Callable[[bytes], Any]] = None
+        self._received_msg_ids: List[int] = []
 
     def _bind_client(self, client) -> None:
         self._client = client
+
+    def set_update_callback(self, callback: Callable[[bytes], Any]) -> None:
+        self._update_callback = callback
+
+    def decode_result(self, result: Any, method) -> Any:
+        result["method_data"] = method
+        return method.__returning__.model_validate(result, context={"client": self._client})
 
     @property
     def running(self) -> bool:
@@ -743,6 +782,27 @@ class ActorTcpSession:
             await self.connect()
         return await self.send_session_hello()
 
+    async def _dispatch_update(self, raw_update: bytes) -> None:
+        if self._update_callback is not None:
+            res = self._update_callback(raw_update)
+            if asyncio.iscoroutine(res):
+                await res
+            return
+        if self._client is not None and hasattr(self._client, "handle_update"):
+            try:
+                decoded = self.decoder(raw_update)
+                await self._client.handle_update(decoded)
+            except Exception:
+                pass
+
+    async def _iter_inner_messages(self, payload: bytes) -> List[Tuple[int, bytes]]:
+        if payload and payload[0] == PROTO_CONTAINER:
+            out: List[Tuple[int, bytes]] = []
+            for sub_mid, sub_body in unpack_container(payload):
+                out.extend(await self._iter_inner_messages(sub_body) if sub_body and sub_body[0] == PROTO_CONTAINER else [(sub_mid, sub_body)])
+            return out
+        return [(0, payload)]
+
     async def call_proto_rpc(
         self,
         method: str,
@@ -750,26 +810,111 @@ class ActorTcpSession:
         *,
         header: int = PROTO_RPC_HEADER,
         max_frames: int = 8,
+        retry_on_disconnect: bool = True,
     ) -> ActorRpcResponse:
         """
         Sends an encrypted Bale Proto RPC over the live Android Actor TCP+TLS session
         and returns the decoded `ActorRpcResponse` (`RpcOk` or `RpcError`).
+        Automatically unpacks `Container (0x0A)`, forwards `UpdateBox (0x05)`,
+        and reconnects once if the socket drops.
         """
-        if self.keys is None:
-            raise RuntimeError("Auth key not created yet; call ensure_encrypted_session() first")
+        if self.keys is None or not self.connected:
+            await self.ensure_encrypted_session()
         req_mid = self._alloc_msg_id()
         box = build_proto_rpc_box(method, payload, header=header)
-        await self.send_encrypted_message(box, message_id=req_mid)
-        for _ in range(max_frames):
-            _, inner = await self.recv_encrypted_message()
-            if inner and inner[0] == PROTO_RESPONSE_BOX:
-                resp = parse_response_box(inner)
-                if resp.request_message_id == req_mid:
-                    return resp
+        try:
+            await self.send_encrypted_message(box, message_id=req_mid)
+            for _ in range(max_frames):
+                msg_id, inner = await self.recv_encrypted_message()
+                if msg_id:
+                    self._received_msg_ids.append(msg_id)
+                for _sub_id, item in await self._iter_inner_messages(inner):
+                    if not item:
+                        continue
+                    hdr = item[0]
+                    if hdr == PROTO_RESPONSE_BOX:
+                        resp = parse_response_box(item)
+                        if resp.request_message_id == req_mid:
+                            return resp
+                    elif hdr == PROTO_UPDATE_BOX:
+                        await self._dispatch_update(parse_update_box(item))
+                    elif hdr == PROTO_SESSION_LOST:
+                        await self.send_session_hello()
+        except (ConnectionError, asyncio.IncompleteReadError, OSError):
+            if retry_on_disconnect and self.keys is not None:
+                await self.close()
+                await self.connect()
+                self._out_seq = 0
+                self._in_seq = 0
+                await self.send_session_hello()
+                return await self.call_proto_rpc(
+                    method,
+                    payload,
+                    header=header,
+                    max_frames=max_frames,
+                    retry_on_disconnect=False,
+                )
+            raise
         raise TimeoutError(f"Did not receive ResponseBox for {method} (msg_id={req_mid})")
+
+    async def make_request(self, method) -> Any:
+        """
+        `BaseSession`-compatible RPC entry point for `Client(transport="android")`.
+        Serializes `BaleMethod` with protobuf, sends it over encrypted Actor TCP+TLS,
+        raises `BaleError` on `RpcError`, and validates `RpcOk` into `method.__returning__`.
+        """
+        if self.keys is None or not self.connected:
+            await self.ensure_encrypted_session()
+        service = method.__service__
+        rpc_method = method.__method__
+        full_method = f"/{service}/{rpc_method}"
+        data = method.model_dump(by_alias=True, exclude_none=True)
+        payload = self.encoder(data)
+        resp = await self.call_proto_rpc(full_method, payload)
+        if not resp.is_ok:
+            raise BaleError(resp.error_message or resp.error_tag, resp.code_or_header)
+        if method.__returning__ is None:
+            return resp.data
+        decoded = self.decoder(resp.data)
+        return self.decode_result(decoded, method)
+
+    async def post(
+        self,
+        method,
+        just_bale_type: bool = False,
+        token: Optional[str] = None,
+    ) -> Union[bytes, str, Any]:
+        """Delegates HTTP-style `Client.make_request` calls to encrypted Actor TCP+TLS."""
+        return await self.make_request(method)
+
+    def start_keepalive(self, interval: float = 20.0) -> asyncio.Task:
+        """Starts a background Actor `Ping`/`Pong` keepalive task."""
+        if self._keepalive_task is None or self._keepalive_task.done():
+            self._keepalive_task = asyncio.create_task(self._keepalive_loop(interval))
+        return self._keepalive_task
+
+    async def _keepalive_loop(self, interval: float) -> None:
+        while self.connected:
+            await asyncio.sleep(interval)
+            if not self.connected:
+                break
+            try:
+                await self.ping()
+            except Exception:
+                break
+
+    async def stop_keepalive(self) -> None:
+        if self._keepalive_task is not None:
+            self._keepalive_task.cancel()
+            try:
+                await self._keepalive_task
+            except asyncio.CancelledError:
+                pass
+            self._keepalive_task = None
 
     async def close(self) -> None:
         self.connected = False
+        await self.stop_keepalive()
         if self._writer is not None:
             self._writer.close()
             try:

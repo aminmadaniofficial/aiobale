@@ -296,3 +296,88 @@ def test_actor_proto_rpc_box_and_response_box():
 
     # encode_bser_bytes sanity
     assert encode_bser_bytes(1, b"hi") == b"\x0a\x02hi"
+
+
+@pytest.mark.asyncio
+async def test_actor_container_updatebox_make_request_and_keepalive():
+    import struct
+    from pydantic import BaseModel
+    from aiobale.exceptions import BaleError
+    from aiobale.client.session import (
+        ActorKeys,
+        ActorRpcResponse,
+        ActorTcpSession,
+        parse_update_box,
+        unpack_container,
+    )
+    from aiobale.client.session.actor_tcp import _encode_varint
+
+    # UpdateBox + Container roundtrip
+    upd_box = b"\x05" + _encode_varint(4) + b"upd1"
+    assert parse_update_box(upd_box) == b"upd1"
+
+    resp_ok_inner = b"\x01" + struct.pack(">I", 63639) + _encode_varint(2) + b"\x08\x07"
+    resp_box = b"\x04" + struct.pack(">Q", 1) + _encode_varint(len(resp_ok_inner)) + resp_ok_inner
+    container = (
+        b"\x0a"
+        + _encode_varint(2)
+        + struct.pack(">Q", 10)
+        + _encode_varint(len(upd_box))
+        + upd_box
+        + struct.pack(">Q", 11)
+        + _encode_varint(len(resp_box))
+        + resp_box
+    )
+    items = unpack_container(container)
+    assert len(items) == 2
+    assert items[0] == (10, upd_box)
+    assert items[1] == (11, resp_box)
+
+    # call_proto_rpc unpacks Container, invokes update callback, and matches ResponseBox
+    sess = ActorTcpSession()
+    sess.keys = ActorKeys.from_master_secret(b"\x01" * 256)
+    sess.connected = True
+    got_updates = []
+    sess.set_update_callback(lambda data: got_updates.append(data))
+    sess.send_encrypted_message = AsyncMock(return_value=1)
+    sess.recv_encrypted_message = AsyncMock(return_value=(99, container))
+    rpc_resp = await sess.call_proto_rpc("/bale.v1.Test/Echo", b"")
+    assert rpc_resp.is_ok is True
+    assert rpc_resp.data == b"\x08\x07"
+    assert got_updates == [b"upd1"]
+    assert 99 in sess._received_msg_ids
+
+    # make_request validates RpcOk into returning model and raises BaleError on RpcError
+    class DummyResp(BaseModel):
+        value: int = 0
+
+    class DummyMethod(BaleMethod[DummyResp]):
+        __service__ = "bale.v1.Test"
+        __method__ = "Echo"
+        __returning__ = DummyResp
+
+    sess.call_proto_rpc = AsyncMock(
+        return_value=ActorRpcResponse(request_message_id=2, is_ok=True, code_or_header=63639, data=b"")
+    )
+    sess.decoder = lambda _b: {"value": 42}
+    res = await sess.make_request(DummyMethod())
+    assert isinstance(res, DummyResp) and res.value == 42
+
+    sess.call_proto_rpc = AsyncMock(
+        return_value=ActorRpcResponse(
+            request_message_id=3,
+            is_ok=False,
+            code_or_header=3,
+            error_tag="INVALID",
+            error_message="bad request",
+        )
+    )
+    with pytest.raises(BaleError):
+        await sess.make_request(DummyMethod())
+
+    # Keepalive start/stop lifecycle
+    sess.ping = AsyncMock(return_value=b"pong")
+    task = sess.start_keepalive(interval=10.0)
+    assert not task.done()
+    await sess.close()
+    assert task.cancelled() or task.done()

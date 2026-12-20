@@ -22,8 +22,10 @@ from .actor_tcp import (
     parse_do_dh_response,
     parse_response_box,
     parse_start_auth_response,
+    parse_update_box,
     prf_sha256,
     unpack_actor_frame,
+    unpack_container,
     unpack_encrypted_cbc,
     unpack_proto_package,
 )
@@ -53,8 +55,10 @@ __all__ = (
     "parse_do_dh_response",
     "parse_response_box",
     "parse_start_auth_response",
+    "parse_update_box",
     "prf_sha256",
     "unpack_actor_frame",
+    "unpack_container",
     "unpack_encrypted_cbc",
     "unpack_proto_package",
 )
