@@ -877,8 +877,7 @@ class ActorTcpSession:
             return resp.data
         decoded = self.decoder(resp.data)
         if (
-            resp.code_or_header == PROTO_RPC_HEADER
-            and isinstance(decoded, dict)
+            isinstance(decoded, dict)
             and isinstance(decoded.get("1"), dict)
             and set(decoded.keys()).issubset({"1", "2"})
         ):
