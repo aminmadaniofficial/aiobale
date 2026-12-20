@@ -183,3 +183,30 @@ def test_actor_tcp_frame_roundtrip_and_crc():
     corrupted = raw[:-1] + bytes([raw[-1] ^ 0xFF])
     bad_frame = unpack_actor_frame(corrupted)
     assert bad_frame.verify_crc() is False
+
+
+def test_actor_proto_package_and_start_auth_parsing():
+    from aiobale.client.session import (
+        ANDROID_KEY_ID,
+        build_request_dh,
+        pack_proto_package,
+        parse_start_auth_response,
+        prf_sha256,
+        unpack_proto_package,
+    )
+
+    inner = b"\xe1" + b"\x01" * 8 + b"\x01" + ANDROID_KEY_ID + b"\x20" + b"\xaa" * 32
+    pkg = pack_proto_package(inner, auth_id=0, session_id=0, message_id=0)
+    aid, sid, mid, payload = unpack_proto_package(pkg)
+    assert (aid, sid, mid) == (0, 0, 0)
+    res = parse_start_auth_response(payload)
+    assert res.random_id == b"\x01" * 8
+    assert res.key_ids == [ANDROID_KEY_ID]
+    assert res.server_nonce == b"\xaa" * 32
+
+    dh = build_request_dh(b"\x01" * 8, ANDROID_KEY_ID, b"\xbb" * 32, b"\xcc" * 32)
+    assert dh[0] == 0xE6
+    assert len(dh) == 83
+
+    derived = prf_sha256(b"secret", "master secret", b"nonce", 64)
+    assert len(derived) == 64

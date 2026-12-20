@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import os
 import ssl
 import struct
 import zlib
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from .base import DEFAULT_TIMEOUT
 
@@ -18,9 +19,120 @@ HEADER_ACK = 0x06
 HEADER_HANDSHAKE_RESPONSE = 0xFE
 HEADER_HANDSHAKE_REQUEST = 0xFF
 
+# Actor MTProto inner ProtoStruct headers
+PROTO_START_AUTH_REQ = 0xE0
+PROTO_START_AUTH_RESP = 0xE1
+PROTO_GET_SERVER_KEY_REQ = 0xE2
+PROTO_GET_SERVER_KEY_RESP = 0xE3
+PROTO_DH_REQ = 0xE6
+PROTO_DH_RESP = 0xE7
+
 ANDROID_DEFAULT_HOST = "rpc-ssl-c002.bale.ai"
 ANDROID_DEFAULT_IP = "2.189.68.117"
 ANDROID_DEFAULT_PORT = 443
+ANDROID_TRUSTED_KEY_HEX = (
+    "7675fdb8f3bad0df14e766973c2ab0cc0881063cc29f0d62e6ffaab1c9959f52"
+)
+ANDROID_KEY_ID = hashlib.sha256(bytes.fromhex(ANDROID_TRUSTED_KEY_HEX)).digest()[:8]
+
+
+def _encode_varint(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def _decode_varint(data: bytes, offset: int) -> Tuple[int, int]:
+    val = 0
+    shift = 0
+    while True:
+        b = data[offset]
+        offset += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, offset
+        shift += 7
+
+
+def prf_sha256(secret: bytes, label: str, seed: bytes, length: int = 256) -> bytes:
+    """Actor MTProto PRF using HMAC-SHA256."""
+    label_seed = label.encode("utf-8") + seed
+    a = label_seed
+    out = b""
+    while len(out) < length:
+        a = hmac.new(secret, a, hashlib.sha256).digest()
+        out += hmac.new(secret, a + label_seed, hashlib.sha256).digest()
+    return out[:length]
+
+
+def pack_proto_package(
+    payload: bytes,
+    *,
+    auth_id: int = 0,
+    session_id: int = 0,
+    message_id: int = 0,
+) -> bytes:
+    """Encodes an Actor `ProtoPackage`: authId(8) + sessionId(8) + messageId(8) + varint(len) + payload."""
+    return (
+        struct.pack(">QQQ", auth_id, session_id, message_id)
+        + _encode_varint(len(payload))
+        + payload
+    )
+
+
+def unpack_proto_package(data: bytes) -> Tuple[int, int, int, bytes]:
+    """Decodes an Actor `ProtoPackage` into `(auth_id, session_id, message_id, payload)`."""
+    if len(data) < 25:
+        raise ValueError("ProtoPackage too short")
+    auth_id, session_id, message_id = struct.unpack(">QQQ", data[:24])
+    length, offset = _decode_varint(data, 24)
+    return auth_id, session_id, message_id, data[offset : offset + length]
+
+
+@dataclass
+class StartAuthResult:
+    random_id: bytes
+    key_ids: List[bytes]
+    server_nonce: bytes
+
+
+def parse_start_auth_response(payload: bytes) -> StartAuthResult:
+    """Parses Actor `ResponseStartAuth` (0xE1)."""
+    if not payload or payload[0] != PROTO_START_AUTH_RESP:
+        raise ValueError(f"Expected ResponseStartAuth (0xE1), got {payload[:1].hex()}")
+    random_id = payload[1:9]
+    nkeys, offset = _decode_varint(payload, 9)
+    key_ids: List[bytes] = []
+    for _ in range(nkeys):
+        key_ids.append(payload[offset : offset + 8])
+        offset += 8
+    nonce_len, offset = _decode_varint(payload, offset)
+    server_nonce = payload[offset : offset + nonce_len]
+    return StartAuthResult(random_id=random_id, key_ids=key_ids, server_nonce=server_nonce)
+
+
+def build_request_dh(
+    random_id: bytes,
+    key_id: bytes,
+    client_nonce: bytes,
+    client_public_key: bytes,
+) -> bytes:
+    """Builds Actor `RequestDH` (0xE6) payload."""
+    return (
+        bytes([PROTO_DH_REQ])
+        + random_id
+        + key_id
+        + _encode_varint(len(client_nonce))
+        + client_nonce
+        + _encode_varint(len(client_public_key))
+        + client_public_key
+    )
 
 
 @dataclass
@@ -182,9 +294,38 @@ class ActorTcpSession:
                 return frame.body
         raise TimeoutError("Did not receive matching Pong from Bale Android server")
 
-    async def send_proto_package(self, body: bytes) -> int:
-        """Sends a raw ProtoPackage (0x00) frame."""
-        return await self._send_raw(HEADER_PROTO_PACKAGE, body)
+    async def send_proto_package(
+        self,
+        body: bytes,
+        *,
+        auth_id: int = 0,
+        session_id: int = 0,
+        message_id: int = 0,
+    ) -> int:
+        """Sends an Actor `ProtoPackage` (0x00) frame."""
+        pkg = pack_proto_package(
+            body,
+            auth_id=auth_id,
+            session_id=session_id,
+            message_id=message_id,
+        )
+        return await self._send_raw(HEADER_PROTO_PACKAGE, pkg)
+
+    async def start_auth(self, random_id: Optional[bytes] = None) -> StartAuthResult:
+        """Sends Actor `RequestStartAuth` (0xE0) and parses `ResponseStartAuth` (0xE1)."""
+        rid = random_id if random_id is not None else os.urandom(8)
+        if len(rid) != 8:
+            raise ValueError("random_id must be exactly 8 bytes")
+        await self.send_proto_package(bytes([PROTO_START_AUTH_REQ]) + rid)
+        for _ in range(5):
+            frame = await self.read_frame()
+            if frame.header == HEADER_ACK:
+                continue
+            if frame.header == HEADER_PROTO_PACKAGE:
+                await self.send_ack(frame.package_index)
+                _, _, _, inner = unpack_proto_package(frame.body)
+                return parse_start_auth_response(inner)
+        raise TimeoutError("Did not receive ResponseStartAuth (0xE1)")
 
     async def close(self) -> None:
         self.connected = False
