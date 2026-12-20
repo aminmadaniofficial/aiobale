@@ -139,6 +139,98 @@ from ..methods import (
     TerminateSession,
     GetLinkPreview,
     LoadAvatars,
+    AcceptCall,
+    DiscardCall,
+    GenerateCallLink,
+    GetCallLinkDetails,
+    GetCallLogs,
+    DeleteCallLogs,
+    GetCallState,
+    GetGroupCall,
+    GetOngoingCalls,
+    InviteToCall,
+    JoinGroupCall,
+    LeaveGroupCall,
+    MuteParticipant,
+    RemoveParticipant,
+    SendCallReaction,
+    StartCall,
+    StartGroupCall,
+    TakeCallAction,
+    ScheduleTask,
+    ListTasks,
+    ReScheduleTask,
+    UnScheduleTask,
+    ExecuteTaskNow,
+    PeersWithScheduleTask,
+    GetActiveSharedMedia,
+    LoadMedia,
+    GetLinkSummary,
+    GetTranscript,
+    LoadCategories,
+    LoadFeedMessages,
+    LoadCategoryFeedMessages,
+    GetSimilarPosts,
+    GetMyUpvotes,
+    SetPostInterest,
+    GetTopPeer,
+    RemovePeer,
+    LoadGroupAvatars,
+    RemoveGroupAvatar,
+    GetMenuButton,
+    GetMiniAppUrl,
+    GetBillMenu,
+    GetSavedBills,
+    GetBillHistory,
+    InquiryBill,
+    GetAvailableCharges,
+    GetInternetBundleList,
+    GetBalance,
+    GetFixIncomeBalance,
+    GetCredit,
+    GetTickers,
+    GetDepth,
+    GetSavedGifs,
+    AddGif,
+    RemoveGif,
+    LoadOwnStickers,
+    LoadStickerCollection,
+    AddStickerPack,
+    RemoveStickerPack,
+    SearchMedia,
+    SearchMembers,
+    GetChannelTopHashtags,
+    RecommendPeer,
+    SearchMarket,
+    SearchMarketPopular,
+    GetUserAccounts,
+    GetUserTags,
+    LoadTransactions,
+    ReceiveMessageStream,
+    CancelMessageStream,
+    GetPassportInfo,
+    HasPassportInfo,
+    GetPassportGroupList,
+    CheckPasswordSet,
+    GetDiff,
+    GetRoutesStates,
+    GetInlineBotResults,
+    GetBotInfo,
+    GetBots,
+    GetChannelRecommendations,
+    GetGroupsRecommendation,
+    GetRelatedChannels,
+    GetRelatedGroups,
+    SubscribeToThreadUpdates,
+    UnsubscribeFromThreadUpdates,
+    GetCategorizedBots,
+    GetBotsByCategory,
+    GetHomePage,
+    GetBotPage,
+    SendGoldGiftPacket,
+    OpenGoldGiftPacket,
+    GetUserOrganizationInfo,
+    GetUserOrganizationalContacts,
 )
 from ..types import (
     MessageContent,
@@ -4386,4 +4478,685 @@ class Client:
     async def load_avatars(self, user_id: int, access_hash: int = 0) -> Any:
         """Loads profile avatars for a user."""
         return await self(LoadAvatars(peer={"1": user_id, "2": access_hash}))
+
+    # --- Meet & Calls (LiveKit Signaling) ---
+
+    @staticmethod
+    def _extract_meet_info(res: Any) -> Dict[str, Any]:
+        """Extracts structured LiveKit/call metadata from a Bale Meet RPC response."""
+        raw = res.model_dump(by_alias=True) if hasattr(res, "model_dump") else dict(res)
+        call_obj = raw.get("1") if isinstance(raw.get("1"), dict) else raw
+        ws_field = call_obj.get("4")
+        ws_url = ws_field.get("1") if isinstance(ws_field, dict) else None
+        return {
+            "call_id": call_obj.get("1"),
+            "room_id": call_obj.get("2"),
+            "token": call_obj.get("3"),
+            "ws_url": ws_url,
+            "invite_url": call_obj.get("12"),
+            "ttl": raw.get("2") if isinstance(raw.get("2"), int) else None,
+            "raw": raw,
+        }
+
+    async def generate_call_link(
+        self,
+        is_public: Optional[bool] = None,
+        call_id: Optional[int] = None,
+        title: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Generates a Bale Meet call link and room."""
+        res = await self(GenerateCallLink(is_public=is_public, call_id=call_id, title=title))
+        return self._extract_meet_info(res)
+
+    async def get_call_link_details(self, link_or_token: str) -> Dict[str, Any]:
+        """Resolves details for a Bale Meet invite link (`https://meet.bale.ai/i/...` or token)."""
+        token = link_or_token.strip().rstrip("/").split("/")[-1]
+        res = await self(GetCallLinkDetails(session=token))
+        return self._extract_meet_info(res)
+
+    async def start_call(
+        self,
+        chat_id: int,
+        chat_type: ChatType = ChatType.PRIVATE,
+        video: bool = False,
+    ) -> Dict[str, Any]:
+        """Starts a 1-on-1 audio or video call."""
+        peer = self._resolve_peer(self._build_chat(chat_id, chat_type))
+        res = await self(
+            StartCall(
+                peer=peer,
+                rid=generate_id(),
+                video=video,
+                live_kit_call={"1": True},
+            )
+        )
+        return self._extract_meet_info(res)
+
+    async def accept_call(self, call_id: int, invite_enable: Optional[bool] = None) -> Dict[str, Any]:
+        """Accepts an incoming call by `call_id`."""
+        res = await self(AcceptCall(call_id=call_id, invite_enable=invite_enable))
+        return self._extract_meet_info(res)
+
+    async def discard_call(
+        self,
+        call_id: int,
+        duration: int = 0,
+        reason: int = 0,
+        call_type: int = 1,
+    ) -> DefaultResponse:
+        """Declines or ends a 1-on-1 call."""
+        return await self(
+            DiscardCall(call_id=call_id, duration=duration, reason=reason, type=call_type)
+        )
+
+    async def start_group_call(
+        self,
+        chat_id: int,
+        chat_type: ChatType = ChatType.GROUP,
+        video: bool = False,
+        mode: int = 1,
+        invitees: Optional[List[int]] = None,
+    ) -> Dict[str, Any]:
+        """Starts a group/channel call and returns LiveKit connection credentials."""
+        peer = self._resolve_peer(self._build_chat(chat_id, chat_type))
+        inv = [{"1": 1, "2": uid} for uid in (invitees or [])] or None
+        res = await self(
+            StartGroupCall(
+                peer=peer,
+                random_id=generate_id(),
+                video=video,
+                mode=mode,
+                invitees=inv,
+            )
+        )
+        return self._extract_meet_info(res)
+
+    async def join_group_call(
+        self,
+        call_id: int,
+        name: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Joins an active group/Meet call and returns LiveKit `ws_url` + `token`."""
+        res = await self(JoinGroupCall(call_id=call_id, name=name))
+        return self._extract_meet_info(res)
+
+    async def leave_group_call(self, call_id: int, end: bool = False) -> DefaultResponse:
+        """Leaves (or ends, if `end=True`) a group/Meet call."""
+        return await self(LeaveGroupCall(call_id=call_id, end=end))
+
+    async def get_group_call(
+        self,
+        chat_id: int,
+        chat_type: ChatType = ChatType.GROUP,
+    ) -> Dict[str, Any]:
+        """Fetches active call info for a group or channel."""
+        peer = self._resolve_peer(self._build_chat(chat_id, chat_type))
+        res = await self(GetGroupCall(peer=peer))
+        return self._extract_meet_info(res)
+
+    async def get_ongoing_calls(self, page_number: int = 1, page_size: int = 20) -> Any:
+        """Lists currently active/ongoing calls."""
+        return await self(GetOngoingCalls(page_number=page_number, page_size=page_size))
+
+    async def get_call_logs(self, page_number: int = 1, page_size: int = 20) -> Any:
+        """Fetches recent call logs."""
+        return await self(GetCallLogs(page_number=page_number, page_size=page_size))
+
+    async def delete_call_logs(
+        self,
+        call_ids: Optional[List[int]] = None,
+        delete_all: bool = False,
+    ) -> DefaultResponse:
+        """Deletes specific call logs or clears all call logs."""
+        return await self(DeleteCallLogs(call_ids=call_ids, all=delete_all))
+
+    async def get_call_state(self, call_id: int) -> Any:
+        """Retrieves the current state of a call."""
+        return await self(GetCallState(call_id=call_id))
+
+    async def invite_to_call(self, call_id: int, user_ids: List[int]) -> DefaultResponse:
+        """Invites users to an active call."""
+        invitees = [{"1": 1, "2": uid} for uid in user_ids]
+        return await self(InviteToCall(call_id=call_id, invitees=invitees))
+
+    async def send_call_reaction(self, call_id: int, reaction: str) -> DefaultResponse:
+        """Sends an emoji reaction inside an active call."""
+        return await self(SendCallReaction(call_id=call_id, reaction=reaction))
+
+    async def raise_hand(self, call_id: int, raised: bool = True) -> DefaultResponse:
+        """Raises or lowers hand inside an active Bale Meet call."""
+        if raised:
+            return await self(TakeCallAction(call_id=call_id, raise_hand={"1": True}))
+        return await self(TakeCallAction(call_id=call_id, lower_hand={"1": True}))
+
+    async def mute_participant(
+        self,
+        call_id: int,
+        identity: str,
+        track_id: Optional[str] = None,
+        revoke_publish: bool = False,
+    ) -> DefaultResponse:
+        """Mutes a participant in a call (for hosts/admins)."""
+        return await self(
+            MuteParticipant(
+                call_id=call_id,
+                identity=identity,
+                track_id=track_id,
+                revoke_publish_permission=revoke_publish,
+            )
+        )
+
+    async def remove_call_participant(
+        self,
+        call_id: int,
+        identity: str,
+        block_from_call: bool = False,
+    ) -> DefaultResponse:
+        """Removes (and optionally blocks) a participant from a call."""
+        return await self(
+            RemoveParticipant(
+                call_id=call_id,
+                identity=identity,
+                block_from_call=block_from_call,
+            )
+        )
+
+    # --- Scheduler (Scheduled Messages) ---
+
+    async def schedule_task(
+        self,
+        chat_id: int,
+        scheduled_at_ms: int,
+        payload: Any,
+        chat_type: ChatType = ChatType.PRIVATE,
+    ) -> Any:
+        """Schedules a message/task for future delivery at `scheduled_at_ms`."""
+        peer_type = self._resolve_peer_type(chat_type)
+        ex_peer = {"1": int(peer_type.value if hasattr(peer_type, "value") else peer_type), "2": chat_id}
+        return await self(
+            ScheduleTask(
+                ex_peer=ex_peer,
+                scheduled_at={"1": scheduled_at_ms},
+                payload=payload,
+            )
+        )
+
+    async def list_scheduled_tasks(
+        self,
+        chat_id: int,
+        chat_type: ChatType = ChatType.PRIVATE,
+        task_type: Optional[int] = None,
+        status: Optional[int] = None,
+    ) -> Any:
+        """Lists scheduled tasks/messages for a chat."""
+        peer_type = self._resolve_peer_type(chat_type)
+        ex_peer = {"1": int(peer_type.value if hasattr(peer_type, "value") else peer_type), "2": chat_id}
+        return await self(ListTasks(ex_peer=ex_peer, type=task_type, status=status))
+
+    async def reschedule_task(
+        self,
+        task_id: int,
+        scheduled_at_ms: int,
+        payload: Any = None,
+    ) -> Any:
+        """Reschedules an existing scheduled task."""
+        return await self(
+            ReScheduleTask(
+                task_id=task_id,
+                scheduled_at={"1": scheduled_at_ms},
+                payload=payload,
+            )
+        )
+
+    async def unschedule_tasks(self, task_ids: List[int]) -> DefaultResponse:
+        """Cancels/removes scheduled tasks by their IDs."""
+        return await self(UnScheduleTask(task_i_ds=task_ids))
+
+    async def execute_scheduled_task_now(self, task_id: int) -> DefaultResponse:
+        """Executes a scheduled task immediately."""
+        return await self(ExecuteTaskNow(task_id=task_id))
+
+    async def get_peers_with_scheduled_tasks(self) -> Any:
+        """Lists peers that currently have scheduled tasks."""
+        return await self(PeersWithScheduleTask())
+
+    # --- Shared Media ---
+
+    async def get_active_shared_media(
+        self,
+        chat_id: int,
+        chat_type: ChatType = ChatType.PRIVATE,
+        topic_id: Optional[int] = None,
+    ) -> Any:
+        """Gets available shared media categories/counts in a chat."""
+        peer_type = self._resolve_peer_type(chat_type)
+        ex_peer = {"1": int(peer_type.value if hasattr(peer_type, "value") else peer_type), "2": chat_id}
+        return await self(
+            GetActiveSharedMedia(
+                ex_peer=ex_peer,
+                topic_id={"1": topic_id} if topic_id is not None else None,
+            )
+        )
+
+    async def load_shared_media(
+        self,
+        chat_id: int,
+        chat_type: ChatType = ChatType.PRIVATE,
+        content_type: int = 1,
+        date_ms: Optional[int] = None,
+        load_mode: int = 2,
+        limit: int = 20,
+        topic_id: Optional[int] = None,
+    ) -> Any:
+        """Loads shared media items (photos, videos, files, links, audio) for a chat."""
+        peer_type = self._resolve_peer_type(chat_type)
+        ex_peer = {"1": int(peer_type.value if hasattr(peer_type, "value") else peer_type), "2": chat_id}
+        return await self(
+            LoadMedia(
+                ex_peer=ex_peer,
+                date={"1": date_ms} if date_ms is not None else None,
+                content_type=content_type,
+                load_mode=load_mode,
+                minimum_results=limit,
+                topic_id={"1": topic_id} if topic_id is not None else None,
+            )
+        )
+
+    # --- TLDR & Turing AI ---
+
+    async def get_link_summary(self, url: str) -> Any:
+        """Summarizes a webpage/URL using Bale's TLDR AI service."""
+        return await self(GetLinkSummary(url=url))
+
+    async def get_voice_transcript(
+        self,
+        chat_id: int,
+        message_id: int,
+        voice: Any = None,
+        chat_type: ChatType = ChatType.PRIVATE,
+    ) -> Any:
+        """Requests speech-to-text transcription for a voice message via Turing AI."""
+        peer = self._resolve_peer(self._build_chat(chat_id, chat_type))
+        return await self(
+            GetTranscript(
+                voice=voice,
+                out_peer=peer,
+                message_id={"1": message_id},
+            )
+        )
+
+    # --- Magazine (Vitrin) ---
+
+    async def load_magazine_categories(self) -> Any:
+        """Loads Bale Magazine (Vitrin) categories."""
+        return await self(LoadCategories())
+
+    async def load_magazine_feed(self, load_more_state: Any = None) -> Any:
+        """Loads Bale Magazine (Vitrin) main feed messages."""
+        return await self(LoadFeedMessages(load_more_state=load_more_state))
+
+    async def load_magazine_category_feed(
+        self,
+        category_id: int,
+        load_more_state: Any = None,
+    ) -> Any:
+        """Loads Bale Magazine messages for a specific category ID."""
+        return await self(
+            LoadCategoryFeedMessages(
+                category_id=category_id,
+                load_more_state=load_more_state,
+            )
+        )
+
+    async def get_similar_posts(self, message: Any, load_more_state: Any = None) -> Any:
+        """Fetches Magazine posts similar to a given message."""
+        return await self(GetSimilarPosts(message=message, load_more_state=load_more_state))
+
+    async def get_my_magazine_upvotes(self) -> Any:
+        """Lists posts upvoted by the current user in Magazine."""
+        return await self(GetMyUpvotes())
+
+    async def set_post_interest(self, message: Any, interest: int) -> DefaultResponse:
+        """Sets interest feedback on a Magazine post."""
+        return await self(SetPostInterest(message=message, interest=interest))
+
+    # --- Top Peers ---
+
+    async def get_top_peers(self) -> Any:
+        """Fetches frequently contacted / top peers."""
+        return await self(GetTopPeer())
+
+    async def remove_top_peer(self, chat_id: int, chat_type: ChatType = ChatType.PRIVATE) -> DefaultResponse:
+        """Removes a peer from top-peer suggestions."""
+        peer = self._resolve_peer(self._build_chat(chat_id, chat_type))
+        return await self(RemovePeer(peer=peer))
+
+    # --- Group Avatars ---
+
+    async def load_group_avatars(self, chat_id: int) -> Any:
+        """Loads avatar history/metadata for a group or channel."""
+        peer = self._resolve_peer(self._build_chat(chat_id, ChatType.GROUP))
+        return await self(LoadGroupAvatars(peer=peer))
+
+    async def remove_group_avatar(
+        self,
+        chat_id: int,
+        avatar_id: Optional[int] = None,
+    ) -> DefaultResponse:
+        """Removes a group/channel avatar."""
+        peer = self._resolve_peer(self._build_chat(chat_id, ChatType.GROUP))
+        return await self(
+            RemoveGroupAvatar(
+                group_peer=peer,
+                rid=generate_id(),
+                avater_id={"1": avatar_id} if avatar_id is not None else None,
+            )
+        )
+
+    # --- Mini Apps (Appzar) ---
+
+    async def get_bot_menu_button(self, bot_user_id: int) -> Any:
+        """Fetches the Mini App menu button configuration for a bot."""
+        return await self(GetMenuButton(bot_user_id=bot_user_id))
+
+    async def get_mini_app_url(
+        self,
+        bot_user_id: int,
+        screen_mode: int = 1,
+        theme_params: Any = None,
+    ) -> Any:
+        """Generates an authenticated Mini App URL for a Bale bot."""
+        return await self(
+            GetMiniAppUrl(
+                bot_user_id=bot_user_id,
+                screen_mode=screen_mode,
+                theme_params=theme_params,
+                main={"1": True},
+            )
+        )
+
+    # --- Bills, Charnet, Gold Wallet, Kifpool & Sarrafi ---
+
+    async def get_bill_menu(self) -> Any:
+        """Retrieves available bill payment categories."""
+        return await self(GetBillMenu())
+
+    async def get_saved_bills(self, count: int = 20, page: int = 1) -> Any:
+        """Lists saved utility bills."""
+        return await self(GetSavedBills(count=count, page=page))
+
+    async def get_bill_history(self, count: int = 20, page: int = 1) -> Any:
+        """Lists recent bill payment history."""
+        return await self(GetBillHistory(count=count, page=page))
+
+    async def inquiry_bill(self, bill_type: int, bill_parameters: Any) -> Any:
+        """Inquires a utility bill amount/status without paying."""
+        return await self(InquiryBill(bill_type=bill_type, bill_parameters=bill_parameters))
+
+    async def get_available_charges(self, operator: int = 1, charge_type: int = 1) -> Any:
+        """Lists available mobile top-up charges for an operator."""
+        return await self(GetAvailableCharges(operator=operator, charge_type=charge_type))
+
+    async def get_internet_bundles(self, operator: int = 1, sim_type: int = 1) -> Any:
+        """Lists available mobile internet bundles."""
+        return await self(GetInternetBundleList(operator=operator, sim_type=sim_type))
+
+    async def get_gold_balance(self) -> Any:
+        """Retrieves Gold Wallet balance."""
+        return await self(GetBalance())
+
+    async def get_fix_income_balance(self) -> Any:
+        """Retrieves fixed-income wallet balance."""
+        return await self(GetFixIncomeBalance())
+
+    async def get_kifpool_credit(self, kifpool_id: Optional[str] = None) -> Any:
+        """Retrieves Kifpool credit/balance."""
+        return await self(GetCredit(kifpool_id=kifpool_id))
+
+    async def get_sarrafi_tickers(self) -> Any:
+        """Retrieves Bale Sarrafi market tickers."""
+        return await self(GetTickers())
+
+    async def get_sarrafi_depth(self, symbol: int, limit: int = 10) -> Any:
+        """Retrieves Bale Sarrafi orderbook depth for a symbol."""
+        return await self(GetDepth(symbol=symbol, limit=limit))
+
+    # --- Stickers & Saved GIFs ---
+
+    async def get_saved_gifs(self, offset: Any = None) -> Any:
+        """Retrieves saved GIFs for the active user."""
+        return await self(GetSavedGifs(offset=offset))
+
+    async def add_saved_gif(self, gif: Any, thumb: Optional[bytes] = None, mime_type: Any = None) -> DefaultResponse:
+        """Saves a GIF to the user's saved GIFs."""
+        return await self(AddGif(gif=gif, thumb=thumb, mime_type=mime_type))
+
+    async def remove_saved_gif(self, gif: Any) -> DefaultResponse:
+        """Removes a GIF from the user's saved GIFs."""
+        return await self(RemoveGif(gif=gif))
+
+    async def load_own_stickers(self, offset: Any = None) -> Any:
+        """Loads sticker packs owned/added by the current user."""
+        return await self(LoadOwnStickers(offset=offset))
+
+    async def load_sticker_collection(self, collection_id: int, access_hash: int) -> Any:
+        """Loads a sticker collection by ID and access_hash."""
+        return await self(LoadStickerCollection(id=collection_id, access_hash=access_hash))
+
+    async def add_sticker_pack(self, pack_id: int) -> DefaultResponse:
+        """Adds a sticker pack to the user's account."""
+        return await self(AddStickerPack(id=pack_id))
+
+    async def remove_sticker_pack(self, pack_id: int) -> DefaultResponse:
+        """Removes a sticker pack from the user's account."""
+        return await self(RemoveStickerPack(id=pack_id))
+
+    # --- Extended Search ---
+
+    async def search_media(
+        self,
+        query: str,
+        date_ms: Optional[int] = None,
+        load_mode: int = 2,
+    ) -> Any:
+        """Searches media across Bale."""
+        return await self(
+            SearchMedia(
+                query={"1": query},
+                date={"1": date_ms} if date_ms is not None else None,
+                load_mode=load_mode,
+            )
+        )
+
+    async def search_members(
+        self,
+        chat_id: int,
+        query: str = "",
+        chat_type: ChatType = ChatType.GROUP,
+        load_more_state: Any = None,
+    ) -> Any:
+        """Searches members inside a group or channel."""
+        peer_type = self._resolve_peer_type(chat_type)
+        ex_peer = {"1": int(peer_type.value if hasattr(peer_type, "value") else peer_type), "2": chat_id}
+        return await self(
+            SearchMembers(
+                query=query,
+                ex_peer=ex_peer,
+                load_more_state=load_more_state,
+            )
+        )
+
+    async def get_channel_top_hashtags(self, chat_id: int) -> Any:
+        """Fetches top hashtags for a channel."""
+        peer = self._resolve_peer(self._build_chat(chat_id, ChatType.CHANNEL))
+        return await self(GetChannelTopHashtags(peer=peer))
+
+    async def recommend_peers(self, ex_peer_type: int = 2) -> Any:
+        """Fetches recommended peers/channels."""
+        return await self(RecommendPeer(ex_peer_type=ex_peer_type))
+
+    async def search_market(self, query: str, load_more_state: Any = None) -> Any:
+        """Searches Bale Market."""
+        return await self(SearchMarket(query=query, load_more_state=load_more_state))
+
+    async def search_market_popular(self) -> Any:
+        """Fetches popular items/queries in Bale Market."""
+        return await self(SearchMarketPopular())
+
+    # --- Personal Finance Manager (PFM) ---
+
+    async def get_pfm_accounts(self) -> Any:
+        """Lists bank/PFM accounts linked to the user."""
+        return await self(GetUserAccounts())
+
+    async def get_pfm_tags(self, tag_type: Optional[int] = None) -> Any:
+        """Lists PFM transaction tags."""
+        return await self(GetUserTags(get_user_tag_type=tag_type))
+
+    async def load_pfm_transactions(
+        self,
+        account_number: Optional[int] = None,
+        limit: int = 20,
+        load_mode: int = 2,
+    ) -> Any:
+        """Loads PFM transactions for an account."""
+        return await self(
+            LoadTransactions(
+                account_number=account_number,
+                limit=limit,
+                load_mode=load_mode,
+            )
+        )
+
+    # --- Message Stream, Passport, Ramz & Ghasedak Sync ---
+
+    async def receive_message_stream(self, **kwargs: Any) -> Any:
+        """Receives a streaming AI/bot message chunk."""
+        return await self(ReceiveMessageStream(**kwargs))
+
+    async def cancel_message_stream(self, **kwargs: Any) -> DefaultResponse:
+        """Cancels an active streaming message."""
+        return await self(CancelMessageStream(**kwargs))
+
+    async def get_passport_info(self, **kwargs: Any) -> Any:
+        """Retrieves Bale Passport verification/profile info."""
+        return await self(GetPassportInfo(**kwargs))
+
+    async def has_passport_info(self) -> Any:
+        """Checks whether the user has Bale Passport info saved."""
+        return await self(HasPassportInfo())
+
+    async def get_passport_groups(self, **kwargs: Any) -> Any:
+        """Lists Bale Passport form/field groups."""
+        return await self(GetPassportGroupList(**kwargs))
+
+    async def check_ramz_password_set(self) -> Any:
+        """Checks whether Bale Ramz secondary password is configured."""
+        return await self(CheckPasswordSet())
+
+    async def get_diff(self, states: Optional[List[Any]] = None) -> Any:
+        """Fetches incremental state difference via Ghasedak sync."""
+        return await self(GetDiff(states=states))
+
+    async def get_routes_states(self, group_ids: Optional[List[int]] = None) -> Any:
+        """Fetches sync route states for groups."""
+        peers = [{"1": 2, "2": gid} for gid in (group_ids or [])] or None
+        return await self(GetRoutesStates(group_peers=peers))
+
+    # --- Bots & Inline Queries (Ketf) ---
+
+    async def get_inline_bot_results(
+        self,
+        bot_user_id: int,
+        query: str = "",
+        chat_id: Optional[int] = None,
+        chat_type: ChatType = ChatType.PRIVATE,
+        offset: str = "",
+    ) -> Any:
+        """Queries an inline bot for inline results."""
+        peer = (
+            self._resolve_peer(self._build_chat(chat_id, chat_type))
+            if chat_id is not None
+            else None
+        )
+        return await self(
+            GetInlineBotResults(
+                query=query,
+                peer=peer,
+                bot_user_id=bot_user_id,
+                offset=offset,
+            )
+        )
+
+    async def get_bot_info(self, bot_user_id: int) -> Any:
+        """Fetches bot info via Ketf service."""
+        return await self(GetBotInfo(bot_user_id=bot_user_id))
+
+    async def get_my_bots(self, pagination: Any = None) -> Any:
+        """Lists bots owned/managed by the current user."""
+        return await self(GetBots(pagination=pagination))
+
+    # --- Channel & Group Recommendations ---
+
+    async def get_channel_recommendations(self) -> Any:
+        """Fetches recommended channels."""
+        return await self(GetChannelRecommendations())
+
+    async def get_group_recommendations(self, source: int = 1) -> Any:
+        """Fetches recommended groups."""
+        return await self(GetGroupsRecommendation(source=source))
+
+    async def get_related_channels(self, chat_id: int) -> Any:
+        """Fetches channels related to a given channel."""
+        return await self(GetRelatedChannels(ex_peer={"1": 2, "2": chat_id}))
+
+    async def get_related_groups(self, chat_id: int) -> Any:
+        """Fetches groups related to a given group."""
+        return await self(GetRelatedGroups(ex_peer={"1": 2, "2": chat_id}))
+
+    # --- Thread Updates (MavizStream) ---
+
+    async def subscribe_thread_updates(self, **kwargs: Any) -> DefaultResponse:
+        """Subscribes to live comment/thread updates."""
+        return await self(SubscribeToThreadUpdates(**kwargs))
+
+    async def unsubscribe_thread_updates(self, **kwargs: Any) -> DefaultResponse:
+        """Unsubscribes from live comment/thread updates."""
+        return await self(UnsubscribeFromThreadUpdates(**kwargs))
+
+    # --- Bot Showcase (Garson & Timche) ---
+
+    async def get_categorized_bots(self, **kwargs: Any) -> Any:
+        """Lists categorized bots from Garson."""
+        return await self(GetCategorizedBots(**kwargs))
+
+    async def get_bots_by_category(self, category_id: int, **kwargs: Any) -> Any:
+        """Lists bots in a specific Garson category."""
+        return await self(GetBotsByCategory(category_id=category_id, **kwargs))
+
+    async def get_timche_home(self) -> Any:
+        """Fetches Timche bot store home page."""
+        return await self(GetHomePage())
+
+    async def get_timche_bot_page(self, bot_id: int) -> Any:
+        """Fetches a bot's Timche store page."""
+        return await self(GetBotPage(bot_id=bot_id))
+
+    # --- Gold Gift Packet & Organizations ---
+
+    async def send_gold_gift_packet(self, **kwargs: Any) -> Any:
+        """Sends a Gold Gift Packet."""
+        return await self(SendGoldGiftPacket(**kwargs))
+
+    async def open_gold_gift_packet(self, **kwargs: Any) -> Any:
+        """Opens a Gold Gift Packet."""
+        return await self(OpenGoldGiftPacket(**kwargs))
+
+    async def get_organization_info(self) -> Any:
+        """Fetches organization profile info for the active account."""
+        return await self(GetUserOrganizationInfo())
+
+    async def get_organization_contacts(self) -> Any:
+        """Fetches organizational contacts for the active account."""
+        return await self(GetUserOrganizationalContacts())
 

@@ -207,3 +207,6 @@ add_recovered_members.py
 extract_deleted_group_members.py
 scripts/
 docs-src/node_modules/
+!/docs-src/src/lib/
+chat_*.txt
+export_*.py
