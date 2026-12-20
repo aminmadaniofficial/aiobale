@@ -572,3 +572,29 @@ async def test_actor_endpoint_fallback_cert_pin_and_client_start(tmp_path):
     await c_loaded.start(run_in_background=True, signal_handling=False)
     assert c_loaded.session.ensure_encrypted_session.await_count == 1
     await dummy_task
+
+
+def test_encode_schedule_text_task_wire_format():
+    from aiobale.methods.scheduler import encode_schedule_text_task
+    from aiobale.utils.protobuf import _parse_protobuf_fields
+
+    raw = encode_schedule_text_task(
+        peer_type=2,
+        peer_id=1229019153,
+        text="hello bale",
+        scheduled_at_seconds=1797816600,
+        access_hash=0,
+        random_id=123456789012345,
+    )
+    top = dict((f, v) for f, _wt, v in _parse_protobuf_fields(raw))
+    assert set(top.keys()) == {1, 2, 3}
+    # TaskPayload(1) -> TaskSendMessage(1) -> RequestSendMessage
+    tp = dict((f, v) for f, _wt, v in _parse_protobuf_fields(top[3]))
+    tsm = dict((f, v) for f, _wt, v in _parse_protobuf_fields(tp[1]))
+    req = dict((f, v) for f, _wt, v in _parse_protobuf_fields(tsm[1]))
+    assert set(req.keys()) == {1, 2, 3, 6}
+    # RequestSendMessage.content(3) -> TextMessage(15) -> text(1)
+    content = dict((f, v) for f, _wt, v in _parse_protobuf_fields(req[3]))
+    assert 15 in content
+    txt = dict((f, v) for f, _wt, v in _parse_protobuf_fields(content[15]))
+    assert txt[1] == b"hello bale"
