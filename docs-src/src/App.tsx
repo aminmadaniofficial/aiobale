@@ -39,8 +39,8 @@ const VERSION = DOC_SECTIONS[0].badge;
 const sectionIcons: Record<string, Icon> = {
   overview: BookOpen, quickstart: Terminal, auth: ShieldCheck, architecture: Layers,
   routing: Route, fsm: Layers, messaging: MessageCircle, media: Terminal, tools: Wrench,
-  deployment: Network, troubleshooting: Wrench, "client-methods": CodeXml,
-  "rpc-explorer": Network, changelog: GitCommitHorizontal,
+  deployment: Network, troubleshooting: Wrench, "android-transport": ShieldCheck,
+  "client-methods": CodeXml, "rpc-explorer": Network, changelog: GitCommitHorizontal,
 };
 const groupLabels: Record<DocSection["group"], string> = {
   start: "شروع کار", guides: "راهنماهای عملی", reference: "مرجع و انتشار",

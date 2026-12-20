@@ -20,6 +20,7 @@ export const DOC_SECTIONS: DocSection[] = [
   { id: "tools", title: "کیبوردها و ابزار خط فرمان", group: "guides", keywords: "keyboard callback paginator cli startproject info" },
   { id: "deployment", title: "استقرار، وب‌هوک و چند کلاینت", group: "guides", keywords: "deployment webhook ClientManager docker server health secret" },
   { id: "troubleshooting", title: "عیب‌یابی و تست", group: "guides", keywords: "troubleshooting test pytest debug timeout BaleError AiobaleError خطا" },
+  { id: "android-transport", title: "ترنسپورت نیتیو اندروید", group: "guides", keywords: "android mtproto actor tcp tls pinned_cert_sha256 save_session اندروید" },
   { id: "client-methods", title: "مرجع متدهای Client", group: "reference", badge: "134", keywords: "Client API typed signature method" },
   { id: "rpc-explorer", title: "مرجع سرویس‌های RPC", group: "reference", badge: "730", keywords: "RPC protobuf schema service raw methods aliases" },
   { id: "changelog", title: "تغییرات نسخه‌ها", group: "reference", keywords: "release changelog changes" },
