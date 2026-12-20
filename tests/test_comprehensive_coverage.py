@@ -473,3 +473,102 @@ async def test_actor_persistence_ack_listener_and_android_defaults(tmp_path):
     # 5. Media helpers exist with expected signatures
     assert callable(android_client.session.upload)
     assert callable(android_client.session.stream_content)
+
+
+@pytest.mark.asyncio
+async def test_actor_endpoint_fallback_cert_pin_and_client_start(tmp_path):
+    import asyncio
+    import hashlib
+    import ssl
+    import struct
+    from unittest.mock import patch
+    from aiobale.client.session import ActorKeys, ActorTcpSession
+    from aiobale.client.session.actor_tcp import HEADER_HANDSHAKE_RESPONSE, pack_actor_frame
+
+    # 1. Cert pin verification
+    sess = ActorTcpSession(pinned_cert_sha256="ab" * 32)
+    sess.peer_cert_sha256 = "ab" * 32
+    sess._verify_cert_pin()  # matches
+    sess.peer_cert_sha256 = "cd" * 32
+    with pytest.raises(ssl.SSLError):
+        sess._verify_cert_pin()
+
+    # 2. Endpoint fallback switches to second endpoint when first fails
+    attempts = []
+
+    class DummySSLObj:
+        def getpeercert(self, binary_form=False):
+            return b"fake-cert"
+
+    class DummyWriter:
+        def get_extra_info(self, name):
+            return DummySSLObj() if name == "ssl_object" else None
+
+        def write(self, data):
+            self.last = data
+
+        async def drain(self):
+            pass
+
+        def close(self):
+            pass
+
+        async def wait_closed(self):
+            pass
+
+    class DummyReader:
+        def __init__(self, writer):
+            self.writer = writer
+            self._buf = None
+
+        async def readexactly(self, n):
+            if self._buf is None:
+                # Extract rnd from HandshakeRequest body (skip 9-byte header + 3 ver + 4 len)
+                rnd = self.writer.last[16:48]
+                hs_body = bytes([7, 7, 0]) + hashlib.sha256(rnd).digest() + struct.pack(">Q", 123456)
+                self._buf = pack_actor_frame(0, HEADER_HANDSHAKE_RESPONSE, hs_body)
+            out, self._buf = self._buf[:n], self._buf[n:]
+            return out
+
+    async def fake_open_connection(target, port, ssl=None, server_hostname=None):
+        attempts.append((server_hostname, port, target))
+        if len(attempts) == 1:
+            raise OSError("network unreachable")
+        w = DummyWriter()
+        return DummyReader(w), w
+
+    fb = ActorTcpSession(
+        host="bad.example",
+        ip="1.1.1.1",
+        port=443,
+        endpoints=[("good.example", 443, "2.2.2.2")],
+        pinned_cert_sha256=hashlib.sha256(b"fake-cert").hexdigest(),
+    )
+    with patch("asyncio.open_connection", side_effect=fake_open_connection):
+        ver = await fb.connect()
+    assert ver == (7, 7, 0)
+    assert attempts == [("bad.example", 443, "1.1.1.1"), ("good.example", 443, "2.2.2.2")]
+    assert fb.host == "good.example" and fb.ip == "2.2.2.2"
+    await fb.close()
+
+    # 3. Client(transport="android", session_file=...) auto-loads existing session
+    sf = tmp_path / "android_auto.json"
+    seed = ActorTcpSession()
+    seed.keys = ActorKeys.from_master_secret(b"\x09" * 256)
+    seed.session_id = 424242
+    seed.save_session(sf)
+
+    c_loaded = Client(transport="android", session_file=str(sf))
+    assert isinstance(c_loaded.session, ActorTcpSession)
+    assert c_loaded.session.keys is not None
+    assert c_loaded.session.session_id == 424242
+
+    # 4. Client.start() wires ensure_encrypted_session + save_session + keepalive + listening
+    c_loaded.session.ensure_encrypted_session = AsyncMock(return_value=(1, 1))
+    c_loaded.session.save_session = lambda p: p
+    c_loaded.session.start_keepalive = lambda: None
+    dummy_task = asyncio.create_task(asyncio.sleep(0))
+    c_loaded.session.start_listening = lambda: dummy_task
+    await c_loaded.start(run_in_background=True, signal_handling=False)
+    assert c_loaded.session.ensure_encrypted_session.await_count == 1
+    await dummy_task

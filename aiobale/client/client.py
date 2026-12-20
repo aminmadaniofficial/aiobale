@@ -466,7 +466,14 @@ class Client:
         if transport not in ("web", "android"):
             raise ValueError("transport must be 'web' or 'android'")
         if transport == "android" and session is None:
-            session = ActorTcpSession()
+            sf_path = pathlib.Path(session_file) if session_file else None
+            if sf_path is not None and sf_path.exists():
+                try:
+                    session = ActorTcpSession.load_session(sf_path, proxy=proxy)
+                except Exception:
+                    session = ActorTcpSession(proxy=proxy)
+            else:
+                session = ActorTcpSession(proxy=proxy)
 
         if session is None:
             session = AiohttpSession(
@@ -713,7 +720,8 @@ class Client:
         the current coroutine.
         """
         self._stopped = False
-        await self._ensure_token_exists()
+        if self.transport != "android":
+            await self._ensure_token_exists()
 
         loop = asyncio.get_running_loop()
         if signal_handling:
@@ -727,12 +735,18 @@ class Client:
                     async with self._lock:
                         try:
                             logger.info(f"Trying to connect... (Client: {self.id})")
-                            await self.session.connect(self.__token)
-                            await self.session.handshake_request()
+                            if self.transport == "android" and isinstance(self.session, ActorTcpSession):
+                                await self.session.ensure_encrypted_session()
+                                if self.__session_file is not None:
+                                    self.session.save_session(self.__session_file)
+                                self.session.start_keepalive()
+                                listen_task = self.session.start_listening()
+                            else:
+                                await self.session.connect(self.__token)
+                                await self.session.handshake_request()
+                                self._ping_task = self._create_task(self._ping_loop())
+                                listen_task = self._create_task(self._safe_listen())
                             logger.info(f"Connected successfully. (Client: {self.id})")
-
-                            self._ping_task = self._create_task(self._ping_loop())
-                            listen_task = self._create_task(self._safe_listen())
                         except Exception as e:
                             logger.error(f"Connection failed (Client: {self.id}): {e}")
                             await asyncio.sleep(5)

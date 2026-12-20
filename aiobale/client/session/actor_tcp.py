@@ -55,6 +55,12 @@ PROTO_RPC_HEADER = 63639
 ANDROID_DEFAULT_HOST = "rpc-ssl-c002.bale.ai"
 ANDROID_DEFAULT_IP = "2.189.68.117"
 ANDROID_DEFAULT_PORT = 443
+DEFAULT_ANDROID_ENDPOINTS: Tuple[Tuple[str, int, str], ...] = (
+    ("rpc-ssl-c002.bale.ai", 443, "2.189.68.117"),
+    ("rpc-ssl-c001.bale.ai", 443, "2.189.68.117"),
+    ("rpc-ssl.bale.ai", 443, "2.189.68.126"),
+    ("ep.bale.ai", 443, "2.189.68.126"),
+)
 ANDROID_TRUSTED_KEY_HEX = (
     "7675fdb8f3bad0df14e766973c2ab0cc0881063cc29f0d62e6ffaab1c9959f52"
 )
@@ -504,6 +510,8 @@ class ActorTcpSession:
         os_version: str = "14",
         user_agent: str = "Bale-Android/14",
         proxy: Optional[str] = None,
+        endpoints: Optional[List[Tuple[str, int, Optional[str]]]] = None,
+        pinned_cert_sha256: Optional[str] = None,
     ) -> None:
         self.host = host
         self.ip = ip
@@ -516,6 +524,8 @@ class ActorTcpSession:
         self.os_version = os_version
         self.user_agent = user_agent
         self.proxy = proxy
+        self.endpoints = list(endpoints) if endpoints is not None else list(DEFAULT_ANDROID_ENDPOINTS)
+        self.pinned_cert_sha256 = pinned_cert_sha256.lower() if pinned_cert_sha256 else None
 
         self._reader: Optional[asyncio.StreamReader] = None
         self._writer: Optional[asyncio.StreamWriter] = None
@@ -572,25 +582,64 @@ class ActorTcpSession:
             ctx.verify_mode = ssl.CERT_NONE
         return ctx
 
+    def _candidate_endpoints(self) -> List[Tuple[str, int, Optional[str]]]:
+        candidates: List[Tuple[str, int, Optional[str]]] = [(self.host, self.port, self.ip)]
+        for ep in self.endpoints:
+            if ep not in candidates:
+                candidates.append(ep)
+        return candidates
+
+    def _verify_cert_pin(self) -> None:
+        if self.pinned_cert_sha256:
+            if not self.peer_cert_sha256 or self.peer_cert_sha256.lower() != self.pinned_cert_sha256:
+                raise ssl.SSLError(
+                    f"TLS certificate pin mismatch: expected {self.pinned_cert_sha256}, "
+                    f"got {self.peer_cert_sha256}"
+                )
+
     async def connect(self) -> Tuple[int, int, int]:
-        """Opens TLS connection and completes Actor HandshakeRequest/HandshakeResponse."""
-        target = self.ip or self.host
+        """Opens TLS connection with endpoint fallback + optional cert pinning and completes Actor handshake."""
         ctx = self._build_ssl_context()
-        self._reader, self._writer = await asyncio.wait_for(
-            asyncio.open_connection(
-                target,
-                self.port,
-                ssl=ctx,
-                server_hostname=self.host,
-            ),
-            timeout=self.timeout,
-        )
+        last_exc: Optional[Exception] = None
+        for host, port, ip in self._candidate_endpoints():
+            target = ip or host
+            try:
+                self._reader, self._writer = await asyncio.wait_for(
+                    asyncio.open_connection(
+                        target,
+                        port,
+                        ssl=ctx,
+                        server_hostname=host,
+                    ),
+                    timeout=self.timeout,
+                )
+                self.host = host
+                self.port = port
+                self.ip = ip
+                break
+            except (OSError, TimeoutError, asyncio.TimeoutError) as exc:
+                last_exc = exc
+                self._reader = None
+                self._writer = None
+        else:
+            raise last_exc or ConnectionError("Failed to connect to any Bale Android endpoint")
 
         ssl_obj = self._writer.get_extra_info("ssl_object")
         if ssl_obj is not None:
             der = ssl_obj.getpeercert(binary_form=True)
             if der:
                 self.peer_cert_sha256 = hashlib.sha256(der).hexdigest()
+        try:
+            self._verify_cert_pin()
+        except ssl.SSLError:
+            self._writer.close()
+            try:
+                await self._writer.wait_closed()
+            except Exception:
+                pass
+            self._writer = None
+            self._reader = None
+            raise
 
         self._pkg_index = 0
         rnd = os.urandom(32)

@@ -450,6 +450,34 @@ async def test_help_command():
       },
     ],
   },
+  {
+    id: "android-transport",
+    label: "ANDROID MTPROTO",
+    title: "ترنسپورت نیتیو اندروید (Actor MTProto TCP+TLS)",
+    intro: "با `transport=\"android\"`، کلاینت به‌جای WebSocket/gRPC-Web وب مستقیم روی TCP+TLS به سرور اندروید بله (`rpc-ssl-c002.bale.ai:443`) وصل می‌شود.",
+    blocks: [
+      {
+        title: "ویژگی‌ها و استفاده سریع",
+        bullets: [
+          "تبادل کلید DH با `bale_prf`، رمزنگاری `CBCHmacBox` و متادیتای `j41` اندروید به‌صورت خودکار انجام می‌شود.",
+          "Fallback خودکار بین اندپوینت‌های `rpc-ssl-c002`، `rpc-ssl-c001`، `rpc-ssl` و `ep.bale.ai` و پشتیبانی از `pinned_cert_sha256`.",
+          "ذخیره و بازیابی خودکار فایل نشست با `session_file` (`save_session` / `load_session`).",
+          "لوپ پس‌زمینه `start_listening()`، `keepalive`، `MessageAck (0x09)` و انتخاب خودکار `app_id=1` در `start_phone_auth`.",
+        ],
+        example: { filename: "android_bot.py", code: String.raw`import asyncio
+from aiobale import Client
+
+async def main():
+    client = Client(
+        transport="android",
+        session_file="android_session.json",
+    )
+    await client.start()
+
+asyncio.run(main())` },
+      },
+    ],
+  },
 ];
 
 export const RPC_EXAMPLE = `from aiobale import Client
