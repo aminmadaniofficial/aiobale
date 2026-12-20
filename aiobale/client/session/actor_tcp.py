@@ -24,7 +24,7 @@ PROTO_START_AUTH_REQ = 0xE0
 PROTO_START_AUTH_RESP = 0xE1
 PROTO_GET_SERVER_KEY_REQ = 0xE2
 PROTO_GET_SERVER_KEY_RESP = 0xE3
-PROTO_DH_REQ = 0xE6
+PROTO_DH_REQ = 0xEA
 PROTO_DH_RESP = 0xE7
 
 ANDROID_DEFAULT_HOST = "rpc-ssl-c002.bale.ai"
@@ -123,7 +123,7 @@ def build_request_dh(
     client_nonce: bytes,
     client_public_key: bytes,
 ) -> bytes:
-    """Builds Actor `RequestDH` (0xE6) payload."""
+    """Builds Bale Actor `RequestDH` (0xEA) payload."""
     return (
         bytes([PROTO_DH_REQ])
         + random_id
@@ -133,6 +133,26 @@ def build_request_dh(
         + _encode_varint(len(client_public_key))
         + client_public_key
     )
+
+
+@dataclass
+class DoDhResult:
+    random_id: bytes
+    verify: bytes
+    verify_sign: bytes
+
+
+def parse_do_dh_response(payload: bytes) -> DoDhResult:
+    """Parses Bale Actor `ResponseDoDH` (0xE7)."""
+    if not payload or payload[0] != PROTO_DH_RESP:
+        raise ValueError(f"Expected ResponseDoDH (0xE7), got {payload[:1].hex()}")
+    random_id = payload[1:9]
+    vlen, offset = _decode_varint(payload, 9)
+    verify = payload[offset : offset + vlen]
+    offset += vlen
+    slen, offset = _decode_varint(payload, offset)
+    verify_sign = payload[offset : offset + slen]
+    return DoDhResult(random_id=random_id, verify=verify, verify_sign=verify_sign)
 
 
 @dataclass
@@ -326,6 +346,26 @@ class ActorTcpSession:
                 _, _, _, inner = unpack_proto_package(frame.body)
                 return parse_start_auth_response(inner)
         raise TimeoutError("Did not receive ResponseStartAuth (0xE1)")
+
+    async def request_dh(
+        self,
+        random_id: bytes,
+        key_id: bytes,
+        client_nonce: bytes,
+        client_public_key: bytes,
+    ) -> DoDhResult:
+        """Sends Bale Actor `RequestDH` (0xEA) and parses `ResponseDoDH` (0xE7)."""
+        req = build_request_dh(random_id, key_id, client_nonce, client_public_key)
+        await self.send_proto_package(req)
+        for _ in range(5):
+            frame = await self.read_frame()
+            if frame.header == HEADER_ACK:
+                continue
+            if frame.header == HEADER_PROTO_PACKAGE:
+                await self.send_ack(frame.package_index)
+                _, _, _, inner = unpack_proto_package(frame.body)
+                return parse_do_dh_response(inner)
+        raise TimeoutError("Did not receive ResponseDoDH (0xE7)")
 
     async def close(self) -> None:
         self.connected = False

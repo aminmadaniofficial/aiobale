@@ -205,8 +205,16 @@ def test_actor_proto_package_and_start_auth_parsing():
     assert res.server_nonce == b"\xaa" * 32
 
     dh = build_request_dh(b"\x01" * 8, ANDROID_KEY_ID, b"\xbb" * 32, b"\xcc" * 32)
-    assert dh[0] == 0xE6
+    assert dh[0] == 0xEA
     assert len(dh) == 83
+
+    from aiobale.client.session import parse_do_dh_response
+
+    do_dh_raw = b"\xe7" + b"\x01" * 8 + b"\x80\x02" + b"\xdd" * 256 + b"\x40" + b"\xee" * 64
+    dh_res = parse_do_dh_response(do_dh_raw)
+    assert dh_res.random_id == b"\x01" * 8
+    assert len(dh_res.verify) == 256
+    assert len(dh_res.verify_sign) == 64
 
     derived = prf_sha256(b"secret", "master secret", b"nonce", 64)
     assert len(derived) == 64
