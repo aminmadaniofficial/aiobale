@@ -460,8 +460,26 @@ export function App() {
             <div className="release-timeline">
               <div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold text-zinc-100">v0.4.2</span>
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.5.0</span>
                   <span className="release-label" lang="en">Latest</span>
+                </div>
+                <ul className="release-notes">
+                  <li>
+                    افزودن رپرهای کامل <span className="font-mono text-zinc-200">Client</span> برای تماس و میت (<span className="font-mono">start_call</span>، <span className="font-mono">generate_call_link</span>، تماس گروهی و مدیریت شرکت‌کنندگان).
+                  </li>
+                  <li>
+                    افزودن تسک‌های زمان‌بندی‌شده (<span className="font-mono">schedule_task</span>)، رسانه‌های اشتراکی، خلاصه‌سازی لینک (<span className="font-mono">get_link_summary</span>) و تبدیل ویس به متن (<span className="font-mono">get_voice_transcript</span>).
+                  </li>
+                  <li>
+                    افزودن متدهای مجله، مخاطبین برتر، آواتار گروه، مینی‌اپ و سرویس‌های مالی/قبض (ارتقای مرجع کلاینت به ۲۲۶ متد و ۸۷ تست واحد پاس‌شده).
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.4.2</span>
+                  <span className="release-label" lang="en">Release</span>
                 </div>
                 <ul className="release-notes">
                   <li>
