@@ -876,6 +876,13 @@ class ActorTcpSession:
         if method.__returning__ is None:
             return resp.data
         decoded = self.decoder(resp.data)
+        if (
+            resp.code_or_header == PROTO_RPC_HEADER
+            and isinstance(decoded, dict)
+            and isinstance(decoded.get("1"), dict)
+            and set(decoded.keys()).issubset({"1", "2"})
+        ):
+            decoded = decoded["1"]
         return self.decode_result(decoded, method)
 
     async def post(

@@ -359,7 +359,7 @@ async def test_actor_container_updatebox_make_request_and_keepalive():
     sess.call_proto_rpc = AsyncMock(
         return_value=ActorRpcResponse(request_message_id=2, is_ok=True, code_or_header=63639, data=b"")
     )
-    sess.decoder = lambda _b: {"value": 42}
+    sess.decoder = lambda _b: {"1": {"value": 42}}
     res = await sess.make_request(DummyMethod())
     assert isinstance(res, DummyResp) and res.value == 42
 
