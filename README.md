@@ -224,7 +224,6 @@ The [`examples/`](examples/) directory contains ready-to-run scripts covering co
 ## Acknowledgements
 
 - **Maintainer & Lead Developer:** Debugged, modernized, expanded, and actively maintained by **[Mohammad Amin Madani Mohammadi (@aminmadani)](https://github.com/aminmadaniofficial)**.
-- **Original Foundation:** Built upon the initial `aiobale` codebase created by **Alireza Jahani**.
 - **Testing & QA:** Special thanks to **Mohammad Reza Taghdiri** for active testing, edge-case bug discovery, and stability improvements.
 
 ---
