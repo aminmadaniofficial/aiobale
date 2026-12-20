@@ -996,10 +996,10 @@ class Client:
         self,
         phone_number: int,
         code_type: Optional[SendCodeType] = SendCodeType.DEFAULT,
-        device_title: str = "Chrome_138.0.0.0, Windows",
+        device_title: Optional[str] = None,
         device_hash: str = "ce5ced83-a9ab-47fa-80c8-ed425eeb2ace",
         api_key: str = "C28D46DC4C3A7A26564BFCC48B929086A95C93C98E789A19847BEE8627DE4E7D",
-        app_id: int = 4,
+        app_id: Optional[int] = None,
     ) -> Union[PhoneAuthResponse, AuthErrors]:
         """
         Initiates phone authentication by sending a code to the specified phone number.
@@ -1015,6 +1015,14 @@ class Client:
             BaleError: If the server returns an error during authentication.
             AiobaleError: If the phone number is banned or other client-side errors occur.
         """
+        if app_id is None:
+            app_id = 1 if self.transport == "android" else 4
+        if device_title is None:
+            device_title = (
+                "SM-A546E, Android 14"
+                if self.transport == "android"
+                else "Chrome_138.0.0.0, Windows"
+            )
         call = StartPhoneAuth(
             phone_number=phone_number,
             app_id=app_id,

@@ -27,6 +27,7 @@
 ## Key Features
 
 - **Pure Asyncio Core:** Non-blocking WebSocket and HTTP transport powered by `aiohttp` and `asyncio`.
+- **Native Android Actor MTProto Transport (`transport="android"`):** Direct TCP+TLS connection to `rpc-ssl-c002.bale.ai:443` with DH key exchange, `CBCHmacBox` encryption, `j41` Android metadata, `save_session`/`load_session`, `UpdateBox`/`Container` unpacking, background listener loop, `MessageAck`, keepalive ping, and auto-reconnect.
 - **Full Protocol Coverage (v0.4.2):** Indexes 62 Bale `Services`, 730 Protobuf RPC models across 54 active service namespaces, and 134 high-level `Client` helper methods, synchronized with `web.bale.ai` (`app_version: 193962`).
 - **Modular Routing & Magic Filters:** Organize handlers across files with `Router`, `Dispatcher`, `F` (`magic-filter`), `Command`, `Regex`, and custom `BaseFilter` classes.
 - **Persistent FSM:** Multi-step state machines with `State`, `StatesGroup`, `MemoryStorage`, and `SQLiteStorage`.

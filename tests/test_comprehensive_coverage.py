@@ -387,3 +387,89 @@ async def test_actor_container_updatebox_make_request_and_keepalive():
     assert not task.done()
     await sess.close()
     assert task.cancelled() or task.done()
+
+
+@pytest.mark.asyncio
+async def test_actor_persistence_ack_listener_and_android_defaults(tmp_path):
+    import asyncio
+    import struct
+    from aiobale.client.session import ActorKeys, ActorTcpSession
+    from aiobale.client.session.actor_tcp import PROTO_REQUEST_ACK, _encode_varint
+
+    # 1. save_session / load_session roundtrip
+    sess = ActorTcpSession(
+        app_version=200001,
+        sdk_version=35,
+        os_type="Android",
+        os_version="15",
+    )
+    sess.keys = ActorKeys.from_master_secret(b"\x07" * 256)
+    sess.session_id = 999888777
+    session_path = tmp_path / "android_session.json"
+    sess.save_session(session_path)
+
+    loaded = ActorTcpSession.load_session(session_path)
+    assert loaded.keys is not None
+    assert loaded.keys.auth_id == sess.keys.auth_id
+    assert loaded.keys.master_secret == sess.keys.master_secret
+    assert loaded.session_id == 999888777
+    assert loaded.app_version == 200001
+    assert loaded.sdk_version == 35
+    assert loaded.os_version == "15"
+
+    # 2. send_message_ack / flush_acks use gni (0x09 + >Q)
+    sent_payloads = []
+
+    async def fake_send(payload, message_id=None):
+        sent_payloads.append((message_id, payload))
+        return 1
+
+    loaded.connected = True
+    loaded.send_encrypted_message = fake_send
+    loaded._pending_ack_ids.append(55)
+    flushed = await loaded.flush_acks()
+    assert flushed == 1
+    assert sent_payloads[0][1] == bytes([PROTO_REQUEST_ACK]) + struct.pack(">Q", 55)
+
+    # 3. start_listening multiplexes ResponseBox + dispatches UpdateBox
+    updates = []
+    loaded.set_update_callback(lambda b: updates.append(b))
+    queue = asyncio.Queue()
+
+    async def fake_recv():
+        return await queue.get()
+
+    loaded.recv_encrypted_message = fake_recv
+    listener = loaded.start_listening()
+    await queue.put((10, b"\x05" + _encode_varint(3) + b"hey"))
+
+    ok_inner = b"\x01" + struct.pack(">I", 63640) + _encode_varint(2) + b"ok"
+    resp_box = b"\x04" + struct.pack(">Q", loaded._next_msg_id) + _encode_varint(len(ok_inner)) + ok_inner
+    await queue.put((11, resp_box))
+
+    rpc_resp = await loaded.call_proto_rpc("/bale.v1.Test/Ping", b"")
+    assert rpc_resp.is_ok is True
+    assert rpc_resp.code_or_header == 63640
+    assert rpc_resp.data == b"ok"
+    assert updates == [b"hey"]
+
+    await loaded.close()
+    assert listener.cancelled() or listener.done()
+
+    # 4. Client(transport="android").start_phone_auth defaults to app_id=1 + Android title
+    android_client = Client(transport="android")
+    captured = {}
+
+    async def fake_post(call):
+        captured["app_id"] = call.app_id
+        captured["device_title"] = call.device_title
+        return "phone auth limit exceeded"
+
+    android_client.session.post = fake_post
+    await android_client.start_phone_auth(989100000000)
+    assert captured["app_id"] == 1
+    assert "Android" in captured["device_title"]
+
+    # 5. Media helpers exist with expected signatures
+    assert callable(android_client.session.upload)
+    assert callable(android_client.session.stream_content)

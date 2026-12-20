@@ -4,18 +4,22 @@ import asyncio
 import gzip
 import hashlib
 import hmac
+import json
 import os
 import ssl
 import struct
 import zlib
 from dataclasses import dataclass
-from typing import Any, Callable, List, Optional, Tuple, Union
+from pathlib import Path
+from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Tuple, Union
+
+import aiohttp
 
 from cryptography.hazmat.primitives.asymmetric import x25519
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from ...exceptions import BaleError
+from ...exceptions import AiobaleError, BaleError
 from ...utils import ProtoBuf
 from .base import DEFAULT_TIMEOUT
 
@@ -41,6 +45,7 @@ PROTO_RPC_ERROR = 0x02
 PROTO_REQUEST_BOX = 0x03
 PROTO_RESPONSE_BOX = 0x04
 PROTO_UPDATE_BOX = 0x05
+PROTO_REQUEST_ACK = 0x09
 PROTO_CONTAINER = 0x0A
 PROTO_NEW_SESSION = 0x0C
 PROTO_SESSION_HELLO = 0x0F
@@ -493,12 +498,24 @@ class ActorTcpSession:
         port: int = ANDROID_DEFAULT_PORT,
         timeout: float = DEFAULT_TIMEOUT,
         verify_tls: bool = False,
+        app_version: int = 193962,
+        sdk_version: int = 34,
+        os_type: str = "Android",
+        os_version: str = "14",
+        user_agent: str = "Bale-Android/14",
+        proxy: Optional[str] = None,
     ) -> None:
         self.host = host
         self.ip = ip
         self.port = port
         self.timeout = timeout
         self.verify_tls = verify_tls
+        self.app_version = app_version
+        self.sdk_version = sdk_version
+        self.os_type = os_type
+        self.os_version = os_version
+        self.user_agent = user_agent
+        self.proxy = proxy
 
         self._reader: Optional[asyncio.StreamReader] = None
         self._writer: Optional[asyncio.StreamWriter] = None
@@ -515,8 +532,11 @@ class ActorTcpSession:
         self.encoder = ProtoBuf().encode
         self.decoder = ProtoBuf().decode
         self._keepalive_task: Optional[asyncio.Task] = None
+        self._reader_task: Optional[asyncio.Task] = None
+        self._pending_rpcs: Dict[int, asyncio.Future] = {}
         self._update_callback: Optional[Callable[[bytes], Any]] = None
         self._received_msg_ids: List[int] = []
+        self._pending_ack_ids: List[int] = []
 
     def _bind_client(self, client) -> None:
         self._client = client
@@ -864,14 +884,30 @@ class ActorTcpSession:
         if self.keys is None or not self.connected:
             await self.ensure_encrypted_session()
         req_mid = self._alloc_msg_id()
-        meta = encode_android_metadata(self.session_id)
+        meta = encode_android_metadata(
+            self.session_id,
+            app_version=self.app_version,
+            sdk_version=self.sdk_version,
+            os_type=self.os_type,
+            os_version=self.os_version,
+        )
         box = build_proto_rpc_box(method, payload, header=header, metadata=meta)
+        if self._reader_task is not None and not self._reader_task.done():
+            loop = asyncio.get_running_loop()
+            fut: asyncio.Future = loop.create_future()
+            self._pending_rpcs[req_mid] = fut
+            try:
+                await self.send_encrypted_message(box, message_id=req_mid)
+                return await asyncio.wait_for(fut, timeout=self.timeout)
+            finally:
+                self._pending_rpcs.pop(req_mid, None)
         try:
             await self.send_encrypted_message(box, message_id=req_mid)
             for _ in range(max_frames):
                 msg_id, inner = await self.recv_encrypted_message()
                 if msg_id:
                     self._received_msg_ids.append(msg_id)
+                    self._pending_ack_ids.append(msg_id)
                 for _sub_id, item in await self._iter_inner_messages(inner):
                     if not item:
                         continue
@@ -879,6 +915,7 @@ class ActorTcpSession:
                     if hdr == PROTO_RESPONSE_BOX:
                         resp = parse_response_box(item)
                         if resp.request_message_id == req_mid:
+                            await self.flush_acks()
                             return resp
                     elif hdr == PROTO_UPDATE_BOX:
                         await self._dispatch_update(parse_update_box(item))
@@ -937,6 +974,185 @@ class ActorTcpSession:
         """Delegates HTTP-style `Client.make_request` calls to encrypted Actor TCP+TLS."""
         return await self.make_request(method)
 
+    def save_session(self, path: Union[str, Path]) -> Path:
+        """Persists Android Actor MTProto auth keys and metadata to a JSON file."""
+        if self.keys is None:
+            raise RuntimeError("No auth key to save; call ensure_encrypted_session() first")
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "host": self.host,
+            "ip": self.ip,
+            "port": self.port,
+            "auth_id": self.keys.auth_id,
+            "master_secret_hex": self.keys.master_secret.hex(),
+            "session_id": self.session_id,
+            "app_version": self.app_version,
+            "sdk_version": self.sdk_version,
+            "os_type": self.os_type,
+            "os_version": self.os_version,
+        }
+        target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        return target
+
+    @classmethod
+    def load_session(
+        cls,
+        path: Union[str, Path],
+        *,
+        timeout: float = DEFAULT_TIMEOUT,
+        verify_tls: bool = False,
+        proxy: Optional[str] = None,
+    ) -> ActorTcpSession:
+        """Restores an `ActorTcpSession` (with cached auth keys) from a JSON file."""
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        sess = cls(
+            host=data.get("host", ANDROID_DEFAULT_HOST),
+            ip=data.get("ip", ANDROID_DEFAULT_IP),
+            port=int(data.get("port", ANDROID_DEFAULT_PORT)),
+            timeout=timeout,
+            verify_tls=verify_tls,
+            app_version=int(data.get("app_version", 193962)),
+            sdk_version=int(data.get("sdk_version", 34)),
+            os_type=data.get("os_type", "Android"),
+            os_version=data.get("os_version", "14"),
+            proxy=proxy,
+        )
+        sess.keys = ActorKeys.from_master_secret(bytes.fromhex(data["master_secret_hex"]))
+        sess.session_id = int(data["session_id"])
+        return sess
+
+    async def send_message_ack(self, message_id: int) -> int:
+        """Sends Actor `gni` (`0x09`) acknowledgement for a received encrypted message."""
+        if self.keys is None:
+            raise RuntimeError("Auth key not created yet; call ensure_encrypted_session() first")
+        ack_payload = bytes([PROTO_REQUEST_ACK]) + struct.pack(">Q", message_id & 0xFFFFFFFFFFFFFFFF)
+        return await self.send_encrypted_message(ack_payload, message_id=self._alloc_msg_id())
+
+    async def flush_acks(self) -> int:
+        """Sends queued `MessageAck` notifications for received server message IDs."""
+        if not self._pending_ack_ids or not self.connected or self.keys is None:
+            return 0
+        ids = self._pending_ack_ids[:]
+        self._pending_ack_ids.clear()
+        count = 0
+        for mid in ids:
+            await self.send_message_ack(mid)
+            count += 1
+        return count
+
+    def start_listening(self) -> asyncio.Task:
+        """Starts the background reader loop to dispatch `UpdateBox` and multiplex RPCs."""
+        if self._reader_task is None or self._reader_task.done():
+            self._reader_task = asyncio.create_task(self._reader_loop())
+        return self._reader_task
+
+    async def _reader_loop(self) -> None:
+        while self.connected:
+            try:
+                msg_id, inner = await self.recv_encrypted_message()
+            except TimeoutError:
+                continue
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                for fut in list(self._pending_rpcs.values()):
+                    if not fut.done():
+                        fut.set_exception(exc)
+                self._pending_rpcs.clear()
+                break
+            if msg_id:
+                self._received_msg_ids.append(msg_id)
+                self._pending_ack_ids.append(msg_id)
+            for _sub_id, item in await self._iter_inner_messages(inner):
+                if not item:
+                    continue
+                hdr = item[0]
+                if hdr == PROTO_RESPONSE_BOX:
+                    resp = parse_response_box(item)
+                    fut = self._pending_rpcs.pop(resp.request_message_id, None)
+                    if fut is not None and not fut.done():
+                        fut.set_result(resp)
+                elif hdr == PROTO_UPDATE_BOX:
+                    await self._dispatch_update(parse_update_box(item))
+                elif hdr == PROTO_SESSION_LOST:
+                    await self.send_session_hello()
+            await self.flush_acks()
+
+    async def stop_listening(self) -> None:
+        if self._reader_task is not None:
+            self._reader_task.cancel()
+            try:
+                await self._reader_task
+            except asyncio.CancelledError:
+                pass
+            self._reader_task = None
+        for fut in list(self._pending_rpcs.values()):
+            if not fut.done():
+                fut.cancel()
+        self._pending_rpcs.clear()
+
+    async def upload(
+        self,
+        file,
+        url: str,
+        token: str,
+        chunk_size: int = 4096,
+        progress_callback: Optional[Callable[[int, Optional[int]], None]] = None,
+    ) -> None:
+        """Uploads a file via HTTP PUT (matches `AiohttpSession.upload` contract)."""
+        headers = {
+            "User-Agent": self.user_agent,
+            "content-type": "application/octet-stream",
+            "Cookie": f"access_token={token}",
+        }
+        total_size = file.info.size
+        bytes_uploaded = 0
+
+        async def chunk_generator():
+            nonlocal bytes_uploaded
+            async for chunk in file.read(chunk_size):
+                bytes_uploaded += len(chunk)
+                if progress_callback:
+                    progress_callback(bytes_uploaded, total_size)
+                yield chunk
+
+        timeout = aiohttp.ClientTimeout(total=None)
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.put(
+                    url, data=chunk_generator(), headers=headers, proxy=self.proxy
+                ) as resp:
+                    if resp.status >= 400:
+                        text = await resp.text()
+                        raise AiobaleError(f"Upload failed with status {resp.status}: {text}")
+        except AiobaleError:
+            raise
+        except Exception as exc:
+            raise AiobaleError(f"Upload error: {exc}") from exc
+
+    async def stream_content(
+        self,
+        url: str,
+        chunk_size: int = 65536,
+        raise_for_status: bool = True,
+    ) -> AsyncGenerator[bytes, None]:
+        """Streams remote media bytes via HTTP GET (matches `AiohttpSession.stream_content`)."""
+        headers = {"User-Agent": self.user_agent}
+        timeout = aiohttp.ClientTimeout(total=None)
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(
+                    url,
+                    headers=headers,
+                    proxy=self.proxy,
+                    raise_for_status=raise_for_status,
+                ) as resp:
+                    async for chunk in resp.content.iter_chunked(chunk_size):
+                        yield chunk
+        except Exception as exc:
+            raise AiobaleError(f"Download/Stream error: {exc}") from exc
+
     def start_keepalive(self, interval: float = 20.0) -> asyncio.Task:
         """Starts a background Actor `Ping`/`Pong` keepalive task."""
         if self._keepalive_task is None or self._keepalive_task.done():
@@ -965,6 +1181,7 @@ class ActorTcpSession:
     async def close(self) -> None:
         self.connected = False
         await self.stop_keepalive()
+        await self.stop_listening()
         if self._writer is not None:
             self._writer.close()
             try:
