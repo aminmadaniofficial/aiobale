@@ -116,8 +116,11 @@ async def test_client_rate_limit_backoff_and_transport():
     assert backoff_seconds(1) == 1.0
     assert backoff_seconds(3) == 4.0
 
-    with pytest.raises(NotImplementedError):
-        Client(transport="android")
+    android_client = Client(transport="android")
+    from aiobale.client.session import ActorTcpSession
+    assert isinstance(android_client.session, ActorTcpSession)
+    assert android_client.session.is_closed() is True
+    assert android_client.session.running is False
 
     assert len(Client.ANDROID_ENDPOINTS) >= 4
 
@@ -243,3 +246,53 @@ def test_actor_keys_and_cbc_hmac_box_roundtrip():
     u_iv, u_ct = unpack_encrypted_cbc(pkg)
     assert u_iv == iv
     assert cbc_hmac_decrypt(keys.client_key, keys.client_mac_key, hdr, u_iv, u_ct) == b"hello actor"
+
+
+def test_actor_proto_rpc_box_and_response_box():
+    import gzip
+    import struct
+    from aiobale.client.session import (
+        PROTO_RPC_HEADER,
+        build_proto_rpc_box,
+        encode_bser_bytes,
+        parse_response_box,
+    )
+    from aiobale.client.session.actor_tcp import _encode_varint
+
+    box = build_proto_rpc_box("/bale.auth.v1.Auth/StartPhoneAuth", b"\x08\x01")
+    assert box[0] == 0x03  # RequestBox
+    assert b"/bale.auth.v1.Auth/StartPhoneAuth" in box
+    assert struct.pack(">I", PROTO_RPC_HEADER) in box
+
+    # Simulate gzipped RpcError from live Bale Android server
+    err_inner = (
+        b"\x02"
+        + struct.pack(">I", 3)
+        + _encode_varint(20)
+        + b"PHONE_NUMBER_INVALID"
+        + _encode_varint(5)
+        + b"error"
+        + b"\x00"
+        + b"\x00"
+        + b"\x00"
+    )
+    gz_err = gzip.compress(err_inner)
+    resp_box = b"\x04" + struct.pack(">Q", 42) + _encode_varint(len(gz_err)) + gz_err
+    parsed = parse_response_box(resp_box)
+    assert parsed.request_message_id == 42
+    assert parsed.is_ok is False
+    assert parsed.code_or_header == 3
+    assert parsed.error_tag == "PHONE_NUMBER_INVALID"
+    assert parsed.can_try_again is False
+
+    # Simulate plain RpcOk
+    ok_inner = b"\x01" + struct.pack(">I", 63639) + _encode_varint(3) + b"abc"
+    ok_box = b"\x04" + struct.pack(">Q", 7) + _encode_varint(len(ok_inner)) + ok_inner
+    parsed_ok = parse_response_box(ok_box)
+    assert parsed_ok.request_message_id == 7
+    assert parsed_ok.is_ok is True
+    assert parsed_ok.code_or_header == 63639
+    assert parsed_ok.data == b"abc"
+
+    # encode_bser_bytes sanity
+    assert encode_bser_bytes(1, b"hi") == b"\x0a\x02hi"

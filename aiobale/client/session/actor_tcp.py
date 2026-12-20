@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 import hashlib
 import hmac
 import os
@@ -30,6 +31,16 @@ PROTO_GET_SERVER_KEY_REQ = 0xE2
 PROTO_GET_SERVER_KEY_RESP = 0xE3
 PROTO_DH_REQ = 0xEA
 PROTO_DH_RESP = 0xE7
+
+# Encrypted session / RPC headers
+PROTO_RPC_REQUEST = 0x01
+PROTO_RPC_OK = 0x01
+PROTO_RPC_ERROR = 0x02
+PROTO_REQUEST_BOX = 0x03
+PROTO_RESPONSE_BOX = 0x04
+PROTO_NEW_SESSION = 0x0C
+PROTO_SESSION_HELLO = 0x0F
+PROTO_RPC_HEADER = 63639
 
 ANDROID_DEFAULT_HOST = "rpc-ssl-c002.bale.ai"
 ANDROID_DEFAULT_IP = "2.189.68.117"
@@ -261,6 +272,94 @@ class DoDhResult:
     verify_sign: bytes
 
 
+def encode_bser_bytes(field: int, data: bytes) -> bytes:
+    """Encodes a length-delimited Bser/Protobuf field `(field << 3 | 2) + varint(len) + data`."""
+    return _encode_varint((field << 3) | 2) + _encode_varint(len(data)) + data
+
+
+def build_proto_rpc_box(
+    method: str,
+    payload: bytes,
+    *,
+    header: int = PROTO_RPC_HEADER,
+) -> bytes:
+    """
+    Wraps a Bale gRPC/Protobuf RPC call inside Actor `RequestBox(RpcRequest(63639, Proto))`.
+
+    `method` must include a leading slash (e.g., `"/bale.auth.v1.Auth/StartPhoneAuth"`).
+    """
+    xpk = encode_bser_bytes(1, method.encode("utf-8")) + encode_bser_bytes(2, payload)
+    p8l = bytes([PROTO_RPC_REQUEST]) + struct.pack(">I", header) + _encode_varint(len(xpk)) + xpk
+    return bytes([PROTO_REQUEST_BOX]) + _encode_varint(len(p8l)) + p8l
+
+
+@dataclass
+class ActorRpcResponse:
+    request_message_id: int
+    is_ok: bool
+    code_or_header: int
+    data: bytes = b""
+    error_tag: str = ""
+    error_message: str = ""
+    can_try_again: bool = False
+    extra_data: bytes = b""
+    user_message: str = ""
+
+
+def _maybe_gunzip(data: bytes) -> bytes:
+    if data[:2] == b"\x1f\x8b":
+        return gzip.decompress(data)
+    return data
+
+
+def _read_len_bytes(data: bytes, offset: int) -> Tuple[bytes, int]:
+    length, offset = _decode_varint(data, offset)
+    return data[offset : offset + length], offset + length
+
+
+def parse_response_box(payload: bytes) -> ActorRpcResponse:
+    """
+    Parses Actor `ResponseBox` (0x04), automatically decompressing gzip inner payloads
+    and decoding `RpcOk` (0x01) or `RpcError` (0x02).
+    """
+    if not payload or payload[0] != PROTO_RESPONSE_BOX:
+        raise ValueError(f"Expected ResponseBox (0x04), got {payload[:1].hex()}")
+    (req_msg_id,) = struct.unpack(">Q", payload[1:9])
+    inner, _ = _read_len_bytes(payload, 9)
+    inner = _maybe_gunzip(inner)
+    if not inner:
+        raise ValueError("Empty ResponseBox inner payload")
+    kind = inner[0]
+    if kind == PROTO_RPC_OK:
+        (hdr,) = struct.unpack(">I", inner[1:5])
+        body, _ = _read_len_bytes(inner, 5)
+        return ActorRpcResponse(
+            request_message_id=req_msg_id,
+            is_ok=True,
+            code_or_header=hdr,
+            data=body,
+        )
+    if kind == PROTO_RPC_ERROR:
+        (code,) = struct.unpack(">I", inner[1:5])
+        tag_b, off = _read_len_bytes(inner, 5)
+        msg_b, off = _read_len_bytes(inner, off)
+        can_retry = bool(inner[off]) if off < len(inner) else False
+        off += 1
+        extra_b, off = _read_len_bytes(inner, off) if off < len(inner) else (b"", off)
+        user_b, _ = _read_len_bytes(inner, off) if off < len(inner) else (b"", off)
+        return ActorRpcResponse(
+            request_message_id=req_msg_id,
+            is_ok=False,
+            code_or_header=code,
+            error_tag=tag_b.decode("utf-8", errors="replace"),
+            error_message=msg_b.decode("utf-8", errors="replace"),
+            can_try_again=can_retry,
+            extra_data=extra_b,
+            user_message=user_b.decode("utf-8", errors="replace"),
+        )
+    raise ValueError(f"Unexpected ResponseBox inner type: {hex(kind)}")
+
+
 def parse_do_dh_response(payload: bytes) -> DoDhResult:
     """Parses Bale Actor `ResponseDoDH` (0xE7)."""
     if not payload or payload[0] != PROTO_DH_RESP:
@@ -341,6 +440,23 @@ class ActorTcpSession:
         self.session_id: int = int.from_bytes(os.urandom(8), "big", signed=False)
         self._out_seq = 0
         self._in_seq = 0
+        self._next_msg_id = 1
+        self._client = None
+
+    def _bind_client(self, client) -> None:
+        self._client = client
+
+    @property
+    def running(self) -> bool:
+        return self.connected
+
+    def is_closed(self) -> bool:
+        return not self.connected
+
+    def _alloc_msg_id(self) -> int:
+        mid = self._next_msg_id
+        self._next_msg_id += 1
+        return mid
 
     def _next_index(self) -> int:
         idx = self._pkg_index
@@ -376,7 +492,7 @@ class ActorTcpSession:
 
         self._pkg_index = 0
         rnd = os.urandom(32)
-        hs_body = bytes([1, 1, 1]) + struct.pack(">I", len(rnd)) + rnd
+        hs_body = bytes([7, 7, 0]) + struct.pack(">I", len(rnd)) + rnd
         await self._send_raw(HEADER_HANDSHAKE_REQUEST, hs_body)
 
         frame = await self.read_frame()
@@ -533,7 +649,7 @@ class ActorTcpSession:
         *,
         message_id: Optional[int] = None,
     ) -> int:
-        """Encrypts and sends a `ProtoMessage` using Actor's double `CBCHmacBox`."""
+        """Encrypts and sends a `ProtoMessage` using Bale's single-layer `CBCHmacBox`."""
         if self.keys is None:
             raise RuntimeError("Auth key not created yet; call create_auth_key() first")
         seq = self._out_seq
@@ -546,27 +662,17 @@ class ActorTcpSession:
         )
         inner = struct.pack(">Q", msg_id) + _encode_varint(len(payload)) + payload
 
-        iv2 = os.urandom(16)
-        ct2 = cbc_hmac_encrypt(
-            self.keys.client_key_2,
-            self.keys.client_mac_key_2,
-            seq_bytes,
-            iv2,
-            inner,
-        )
-        pkg2 = pack_encrypted_cbc(iv2, ct2)
-
-        iv1 = os.urandom(16)
-        ct1 = cbc_hmac_encrypt(
+        iv = os.urandom(16)
+        ct = cbc_hmac_encrypt(
             self.keys.client_key,
             self.keys.client_mac_key,
             seq_bytes,
-            iv1,
-            pkg2,
+            iv,
+            inner,
         )
-        pkg1 = pack_encrypted_cbc(iv1, ct1)
+        pkg = pack_encrypted_cbc(iv, ct)
 
-        enc_pkg = seq_bytes + _encode_varint(len(pkg1)) + pkg1
+        enc_pkg = seq_bytes + _encode_varint(len(pkg)) + pkg
         outer = struct.pack(">qQ", self.keys.auth_id, self.session_id) + enc_pkg
         return await self._send_raw(HEADER_PROTO_PACKAGE, outer)
 
@@ -587,28 +693,80 @@ class ActorTcpSession:
                 raise RuntimeError("Unexpected auth_id in encrypted frame")
             seq_bytes = struct.pack(">Q", seq)
             plen, off = _decode_varint(data, 24)
-            pkg1 = data[off : off + plen]
-            iv1, ct1 = unpack_encrypted_cbc(pkg1)
-            pkg2 = cbc_hmac_decrypt(
+            pkg = data[off : off + plen]
+            iv, ct = unpack_encrypted_cbc(pkg)
+            inner = cbc_hmac_decrypt(
                 self.keys.server_key,
                 self.keys.server_mac_key,
                 seq_bytes,
-                iv1,
-                ct1,
-            )
-            iv2, ct2 = unpack_encrypted_cbc(pkg2)
-            inner = cbc_hmac_decrypt(
-                self.keys.server_key_2,
-                self.keys.server_mac_key_2,
-                seq_bytes,
-                iv2,
-                ct2,
+                iv,
+                ct,
             )
             self._in_seq = seq + 1
             (msg_id,) = struct.unpack(">Q", inner[:8])
             mlen, moff = _decode_varint(inner, 8)
             return msg_id, inner[moff : moff + mlen]
         raise TimeoutError("Did not receive encrypted ProtoMessage")
+
+    async def send_session_hello(self) -> Tuple[int, int]:
+        """Sends `SessionHello` (0x0F) and waits for `NewSession` (0x0C)."""
+        mid = self._alloc_msg_id()
+        await self.send_encrypted_message(bytes([PROTO_SESSION_HELLO]), message_id=mid)
+        for _ in range(5):
+            _, payload = await self.recv_encrypted_message()
+            if payload and payload[0] == PROTO_NEW_SESSION and len(payload) >= 17:
+                server_sid, first_msg_id = struct.unpack(">QQ", payload[1:17])
+                return server_sid, first_msg_id
+        raise TimeoutError("Did not receive NewSession (0x0C)")
+
+    async def ensure_encrypted_session(
+        self,
+        trusted_public_key_hex: str = ANDROID_TRUSTED_KEY_HEX,
+    ) -> Tuple[int, int]:
+        """
+        Ensures an authenticated encrypted Actor MTProto session is live:
+        1. Connects and creates the DH auth key on a key-exchange socket (if needed).
+        2. Reconnects on a fresh TCP+TLS socket with handshake `(7, 7, 0)`.
+        3. Sends `SessionHello` (0x0F) and returns `(server_session_id, first_msg_id)`.
+        """
+        if self.keys is None:
+            if not self.connected:
+                await self.connect()
+            keys = await self.create_auth_key(trusted_public_key_hex=trusted_public_key_hex)
+            await self.close()
+            self.keys = ActorKeys.from_master_secret(keys.master_secret)
+            self.session_id = int.from_bytes(os.urandom(8), "big", signed=False)
+            self._out_seq = 0
+            self._in_seq = 0
+            self._next_msg_id = 1
+        if not self.connected:
+            await self.connect()
+        return await self.send_session_hello()
+
+    async def call_proto_rpc(
+        self,
+        method: str,
+        payload: bytes = b"",
+        *,
+        header: int = PROTO_RPC_HEADER,
+        max_frames: int = 8,
+    ) -> ActorRpcResponse:
+        """
+        Sends an encrypted Bale Proto RPC over the live Android Actor TCP+TLS session
+        and returns the decoded `ActorRpcResponse` (`RpcOk` or `RpcError`).
+        """
+        if self.keys is None:
+            raise RuntimeError("Auth key not created yet; call ensure_encrypted_session() first")
+        req_mid = self._alloc_msg_id()
+        box = build_proto_rpc_box(method, payload, header=header)
+        await self.send_encrypted_message(box, message_id=req_mid)
+        for _ in range(max_frames):
+            _, inner = await self.recv_encrypted_message()
+            if inner and inner[0] == PROTO_RESPONSE_BOX:
+                resp = parse_response_box(inner)
+                if resp.request_message_id == req_mid:
+                    return resp
+        raise TimeoutError(f"Did not receive ResponseBox for {method} (msg_id={req_mid})")
 
     async def close(self) -> None:
         self.connected = False

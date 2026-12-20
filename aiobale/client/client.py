@@ -30,7 +30,7 @@ from typing import (
 from types import TracebackType
 from contextlib import asynccontextmanager, suppress
 
-from .session import AiohttpSession, BaseSession
+from .session import ActorTcpSession, AiohttpSession, BaseSession
 from ..exceptions import AiobaleError, BaleError
 from ..utils import parse_jwt, generate_id, clean_grpc, extract_join_token
 from ..utils.throttler import backoff_seconds, is_rate_limit_error
@@ -466,10 +466,7 @@ class Client:
         if transport not in ("web", "android"):
             raise ValueError("transport must be 'web' or 'android'")
         if transport == "android" and session is None:
-            raise NotImplementedError(
-                "Built-in native Android Actor/MTProto TCP+TLS session is not implemented yet; "
-                "use transport='web' or pass a custom BaseSession."
-            )
+            session = ActorTcpSession()
 
         if session is None:
             session = AiohttpSession(
