@@ -22,7 +22,13 @@ class GetShowReactionFlag(BaleMethod):
     __returning__ = BaleObject
 
 class LoadReactions(BaleMethod):
-    """RPC method `LoadReactions` on service `Services.ABACUS`."""
+    """
+    RPC method `LoadReactions` on service `Services.ABACUS`.
+
+    Live-verified wire shapes:
+      - `peer`: `OutPeer` dict `{"1": peer_type, "2": peer_id, "3": access_hash}`
+      - `mids`: list of `MessageId` dicts `[{"1": message_id, "2": date_ms}]`
+    """
 
     __service__ = Services.ABACUS.value
     __method__ = "LoadReactions"

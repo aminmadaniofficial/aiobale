@@ -113,7 +113,7 @@ function DocsNavigation({ activeId, onNavigate }: {
         <div className="nav-group" key={group}>
           <p className="nav-label">{label}</p>
           {DOC_SECTIONS.filter((section) => section.group === group).map(({ id, title, badge }) => {
-            const Icon = sectionIcons[id];
+            const Icon = sectionIcons[id] ?? BookOpen;
             return (
               <a
                 key={id}
@@ -283,7 +283,7 @@ export function App() {
               <div className="search-results">
                 {searchResults.length === 0 && <p role="status">بخشی با این عبارت پیدا نشد.</p>}
                 {searchResults.map(({ id, title }) => {
-                  const Icon = sectionIcons[id];
+                  const Icon = sectionIcons[id] ?? BookOpen;
                   return (
                     <a key={id} className="nav-link" href={`#${id}`} onClick={(event) => onNavigate(event, id)}>
                       <Icon /><span>{title}</span><ArrowLeft className="nav-external" />
@@ -399,7 +399,7 @@ export function App() {
           </section>
 
           {GUIDES.map(({ id, label, title, intro, blocks }) => {
-            const Icon = sectionIcons[id];
+            const Icon = sectionIcons[id] ?? BookOpen;
             return (
               <section key={id} id={id} className="doc-section">
                 <div className="section-label" lang="en"><Icon /><span>{label}</span></div>

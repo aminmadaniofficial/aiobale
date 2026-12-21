@@ -72,7 +72,10 @@ class EditGroupWelcomeMessage(BaleMethod):
     message: Optional[Any] = Field(None, alias="3")
 
 class FetchGroupAdmins(BaleMethod):
-    """RPC method `FetchGroupAdmins` on service `Services.GROUPS`."""
+    """RPC method `FetchGroupAdmins` on service `Services.GROUPS`.
+
+    Live-verified: `group_out_peer` expects `GroupOutPeer` `{"1": group_id, "2": access_hash}` (no `type` field).
+    """
 
     __service__ = Services.GROUPS.value
     __method__ = "FetchGroupAdmins"
@@ -100,7 +103,10 @@ class GetGroupDefaultCardNumber(BaleMethod):
     group_peer: Optional[Any] = Field(None, alias="1")
 
 class GetGroupMembersCount(BaleMethod):
-    """RPC method `GetGroupMembersCount` on service `Services.GROUPS`."""
+    """RPC method `GetGroupMembersCount` on service `Services.GROUPS`.
+
+    Live-verified: `group` expects `GroupOutPeer` `{"1": group_id, "2": access_hash}` (no `type` field).
+    """
 
     __service__ = Services.GROUPS.value
     __method__ = "GetGroupMembersCount"
@@ -169,7 +175,10 @@ class LoadFullGroups(BaleMethod):
     groups: Optional[List[Any]] = Field(None, alias="1")
 
 class LoadGroupAvatars(BaleMethod):
-    """RPC method `LoadGroupAvatars` on service `Services.GROUPS`."""
+    """RPC method `LoadGroupAvatars` on service `Services.GROUPS`.
+
+    Live-verified: `peer` expects `GroupOutPeer` `{"1": group_id, "2": access_hash}` (no `type` field).
+    """
 
     __service__ = Services.GROUPS.value
     __method__ = "LoadGroupAvatars"
