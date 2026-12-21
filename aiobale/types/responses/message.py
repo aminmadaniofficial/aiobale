@@ -71,7 +71,7 @@ class MessageResponse(DefaultResponse):
 
         data["message"] = Message(
             chat=method.chat,
-            sender_id=client.id,
+            sender_id=client.id if client and client.id is not None else 0,
             date=data.get("2", 0),  # timestamp in milliseconds
             message_id=method.message_id,
             content=method.content,

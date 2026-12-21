@@ -20,6 +20,7 @@ from .actor_tcp import (
     pack_encrypted_cbc,
     pack_proto_package,
     parse_do_dh_response,
+    parse_proto_update,
     parse_response_box,
     parse_start_auth_response,
     parse_update_box,
@@ -28,6 +29,7 @@ from .actor_tcp import (
     unpack_container,
     unpack_encrypted_cbc,
     unpack_proto_package,
+    unwrap_response_proto,
 )
 
 
@@ -53,6 +55,7 @@ __all__ = (
     "pack_encrypted_cbc",
     "pack_proto_package",
     "parse_do_dh_response",
+    "parse_proto_update",
     "parse_response_box",
     "parse_start_auth_response",
     "parse_update_box",
@@ -61,4 +64,5 @@ __all__ = (
     "unpack_container",
     "unpack_encrypted_cbc",
     "unpack_proto_package",
+    "unwrap_response_proto",
 )

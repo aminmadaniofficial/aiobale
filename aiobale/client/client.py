@@ -5322,9 +5322,13 @@ class Client:
     async def _post_raw_grpc(self, service: str, method: str, payload: bytes) -> bytes:
         """Posts raw protobuf bytes on either Android TCP+TLS or Web gRPC-Web."""
         if self.transport == "android" and isinstance(self.session, ActorTcpSession):
+            from .session.actor_tcp import PROTO_RPC_OK_HEADER, unwrap_response_proto
+
             resp = await self.session.call_proto_rpc(f"/{service}/{method}", payload)
             if not resp.is_ok:
                 raise BaleError(resp.error_message or resp.error_tag, resp.code_or_header)
+            if resp.code_or_header == PROTO_RPC_OK_HEADER and resp.data:
+                return unwrap_response_proto(resp.data)
             return resp.data
         await self._ensure_token_exists()
         import aiohttp

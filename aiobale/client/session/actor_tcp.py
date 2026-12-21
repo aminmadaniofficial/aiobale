@@ -51,6 +51,8 @@ PROTO_NEW_SESSION = 0x0C
 PROTO_SESSION_HELLO = 0x0F
 PROTO_SESSION_LOST = 0x10
 PROTO_RPC_HEADER = 63639
+PROTO_RPC_OK_HEADER = 63640
+PROTO_UPDATE_HEADER = 12578  # 0x00003122 (UpdateProto)
 
 ANDROID_DEFAULT_HOST = "rpc-ssl-c002.bale.ai"
 ANDROID_DEFAULT_IP = "2.189.68.117"
@@ -425,6 +427,28 @@ def parse_update_box(payload: bytes) -> bytes:
         raise ValueError(f"Expected UpdateBox (0x05), got {payload[:1].hex()}")
     body, _ = _read_len_bytes(payload, 1)
     return body
+
+
+def parse_proto_update(raw_update: bytes) -> Tuple[int, bytes]:
+    """
+    Strips the 4-byte Actor update header (e.g. `0x00003122` = `12578` = `UpdateProto`)
+    and varint length prefix from an `UpdateBox` body, returning `(update_header, proto_bytes)`.
+    """
+    if len(raw_update) < 5:
+        raise ValueError("Update payload too short")
+    (header,) = struct.unpack(">I", raw_update[:4])
+    proto_bytes, _ = _read_len_bytes(raw_update, 4)
+    return header, proto_bytes
+
+
+def unwrap_response_proto(data: bytes) -> bytes:
+    """Extracts field 1 (raw protobuf response bytes) from an Android `ResponseProto` wrapper."""
+    from ...utils.protobuf import _parse_protobuf_fields
+
+    for field_no, wire_type, val in _parse_protobuf_fields(data):
+        if field_no == 1 and wire_type == 2:
+            return val
+    return data
 
 
 def unpack_container(payload: bytes) -> List[Tuple[int, bytes]]:
@@ -902,8 +926,10 @@ class ActorTcpSession:
             return
         if self._client is not None and hasattr(self._client, "handle_update"):
             try:
-                decoded = self.decoder(raw_update)
-                await self._client.handle_update(decoded)
+                uhdr, proto_bytes = parse_proto_update(raw_update)
+                if uhdr == PROTO_UPDATE_HEADER and proto_bytes:
+                    decoded = self.decoder(proto_bytes)
+                    await self._client.handle_update(decoded)
             except Exception:
                 pass
 

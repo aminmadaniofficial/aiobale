@@ -601,3 +601,21 @@ def test_encode_schedule_text_task_wire_format():
     assert 15 in content
     txt = dict((f, v) for f, _wt, v in _parse_protobuf_fields(content[15]))
     assert txt[1] == b"hello bale"
+
+
+def test_parse_proto_update_and_unwrap_response_proto():
+    import struct
+    from aiobale.client.session import parse_proto_update, unwrap_response_proto
+    from aiobale.client.session.actor_tcp import PROTO_UPDATE_HEADER, _encode_varint
+
+    # Real Android UpdateBox body format: 4B BE header (12578) + varint(len) + proto bytes
+    inner_proto = b"\x0a\x03abc"
+    raw_upd = struct.pack(">I", PROTO_UPDATE_HEADER) + _encode_varint(len(inner_proto)) + inner_proto
+    hdr, proto_bytes = parse_proto_update(raw_upd)
+    assert hdr == 12578
+    assert proto_bytes == inner_proto
+
+    # Real Android ResponseProto format (captured live on ScheduleTask): 0a0a088380c894938bed96111200
+    resp_proto = bytes.fromhex("0a0a088380c894938bed96111200")
+    unwrapped = unwrap_response_proto(resp_proto)
+    assert unwrapped == bytes.fromhex("088380c894938bed9611")
