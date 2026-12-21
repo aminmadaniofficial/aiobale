@@ -97,7 +97,7 @@ class GetGroupDefaultCardNumber(BaleMethod):
     __method__ = "GetGroupDefaultCardNumber"
     __returning__ = BaleObject
 
-    group_peerr: Optional[Any] = Field(None, alias="1")
+    group_peer: Optional[Any] = Field(None, alias="1")
 
 class GetGroupMembersCount(BaleMethod):
     """RPC method `GetGroupMembersCount` on service `Services.GROUPS`."""
@@ -206,7 +206,7 @@ class RemoveGroupAvatar(BaleMethod):
     group_peer: Optional[Any] = Field(None, alias="1")
     rid: Optional[int] = Field(None, alias="4")
     optimizations: Optional[List[int]] = Field(None, alias="5")
-    avater_id: Optional[Any] = Field(None, alias="6")
+    avatar_id: Optional[Any] = Field(None, alias="6")
 
 class SetAvailableReactions(BaleMethod):
     """RPC method `SetAvailableReactions` on service `Services.GROUPS`."""

@@ -1,3 +1,8 @@
+"""
+NOTE: Live smoke-tested on next-ws.bale.ai (2026-12-21):
+`GetMyWallets` and `GetWalletContracts` returned `grpc_status=12 (UNIMPLEMENTED)`.
+"""
+
 from __future__ import annotations
 
 from typing import Any, List, Optional

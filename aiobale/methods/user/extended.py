@@ -169,7 +169,7 @@ class RemoveAvatar(BaleMethod):
     __method__ = "RemoveAvatar"
     __returning__ = BaleObject
 
-    avater_id: Optional[Any] = Field(None, alias="1")
+    avatar_id: Optional[Any] = Field(None, alias="1")
 
 class RemoveDefaultCardNumber(BaleMethod):
     """RPC method `RemoveDefaultCardNumber` on service `Services.USER`."""

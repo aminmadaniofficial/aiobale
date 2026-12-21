@@ -1,3 +1,9 @@
+"""
+NOTE: Live smoke-tested on next-ws.bale.ai (2026-12-21):
+`bale.evex.v1.Evex` returned `grpc_status=12 (UNIMPLEMENTED: unknown service)`.
+Kept for backwards compatibility; deprecated/removed on Bale's current backend.
+"""
+
 from __future__ import annotations
 
 from typing import Any, List, Optional

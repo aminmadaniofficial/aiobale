@@ -5319,3 +5319,97 @@ class Client:
             with suppress(Exception):
                 await self.leave_group_call(call_id=call_id, end=end_on_exit)
 
+    async def _post_raw_grpc(self, service: str, method: str, payload: bytes) -> bytes:
+        """Posts raw protobuf bytes on either Android TCP+TLS or Web gRPC-Web."""
+        if self.transport == "android" and isinstance(self.session, ActorTcpSession):
+            resp = await self.session.call_proto_rpc(f"/{service}/{method}", payload)
+            if not resp.is_ok:
+                raise BaleError(resp.error_message or resp.error_tag, resp.code_or_header)
+            return resp.data
+        await self._ensure_token_exists()
+        import aiohttp
+        from ..utils.grpc_post import add_header, clean_grpc
+
+        url = f"{self.session.post_url}/{service}/{method}"
+        headers = {
+            "User-Agent": self._user_agent or "Mozilla/5.0",
+            "Origin": "https://web.bale.ai",
+            "content-type": "application/grpc-web+proto",
+            "Cookie": f"access_token={self.__token}",
+        }
+        async with aiohttp.ClientSession() as http:
+            async with http.post(
+                url, headers=headers, data=add_header(payload), proxy=self._proxy
+            ) as resp:
+                content = await resp.read()
+                grpc_msg = resp.headers.get("grpc-message")
+                if grpc_msg is not None:
+                    grpc_status = resp.headers.get("grpc-status")
+                    raise BaleError(grpc_msg, int(grpc_status) if grpc_status and grpc_status.isdigit() else -1)
+                return clean_grpc(content) if content else b""
+
+    async def schedule_message(
+        self,
+        chat_id: int,
+        text: str,
+        scheduled_at: int,
+        *,
+        chat_type: ChatType = ChatType.GROUP,
+        access_hash: int = 0,
+        random_id: Optional[int] = None,
+    ) -> int:
+        """
+        Schedules a text message directly on Bale's server (`bale.schedule.v1.Scheduler/ScheduleTask`)
+        using exact protobuf encoding (avoids `blackboxprotobuf` nested wire-type errors).
+
+        Returns:
+            int: The created server-side `task_id`.
+        """
+        from ..methods.scheduler import encode_schedule_text_task
+        from ..utils.protobuf import ProtoBuf, _read_varint
+
+        payload = encode_schedule_text_task(
+            peer_type=int(chat_type.value),
+            peer_id=chat_id,
+            text=text,
+            scheduled_at_seconds=int(scheduled_at),
+            access_hash=access_hash,
+            random_id=random_id,
+        )
+        raw = await self._post_raw_grpc("bale.schedule.v1.Scheduler", "ScheduleTask", payload)
+        if not raw:
+            return 0
+        decoded = ProtoBuf().decode(raw)
+        if isinstance(decoded, dict) and "1" in decoded:
+            return int(decoded["1"])
+        # Fallback direct varint read for field 1
+        tag, n = _read_varint(raw, 0)
+        if (tag >> 3) == 1 and (tag & 0x7) == 0:
+            val, _ = _read_varint(raw, n)
+            return int(val)
+        return 0
+
+    async def unschedule_task(self, task_id: int) -> None:
+        """Cancels a previously scheduled Bale task by `task_id`."""
+        from ..methods.scheduler import _pb_varint
+
+        await self._post_raw_grpc(
+            "bale.schedule.v1.Scheduler", "UnScheduleTask", _pb_varint(1, int(task_id))
+        )
+
+    async def list_scheduled_tasks(
+        self,
+        chat_id: int,
+        *,
+        chat_type: ChatType = ChatType.GROUP,
+        access_hash: int = 0,
+    ) -> bytes:
+        """Lists scheduled tasks for a peer (`bale.schedule.v1.Scheduler/ListTasks`)."""
+        from ..methods.scheduler import _pb_bytes, _pb_varint
+
+        ex_peer = _pb_varint(1, int(chat_type.value)) + _pb_varint(2, chat_id) + _pb_varint(3, access_hash)
+        return await self._post_raw_grpc(
+            "bale.schedule.v1.Scheduler", "ListTasks", _pb_bytes(1, ex_peer)
+        )
+
+

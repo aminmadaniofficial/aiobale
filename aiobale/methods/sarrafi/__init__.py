@@ -1,3 +1,9 @@
+"""
+NOTE: Live smoke-tested on next-ws.bale.ai (2026-12-21):
+`bale.sarrafi.v1.Sarrafi` returned `grpc_status=14 (UNAVAILABLE: no healthy upstream)`.
+Kept for backwards compatibility; upstream service unavailable during testing.
+"""
+
 from __future__ import annotations
 
 from typing import Any, List, Optional

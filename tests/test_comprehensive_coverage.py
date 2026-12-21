@@ -91,6 +91,8 @@ async def test_client_extended_rpc_wrappers():
     client._ensure_token_exists = AsyncMock()
     mock_req = AsyncMock(return_value={"id": 1, "link": "https://ble.ir/c/1"})
     client.session.post = mock_req
+    mock_raw = AsyncMock(return_value=b"")
+    client._post_raw_grpc = mock_raw
 
     await client.generate_call_link(is_public=True, title="Test Call")
     await client.start_call(chat_id=12345, chat_type=ChatType.PRIVATE)
@@ -102,7 +104,8 @@ async def test_client_extended_rpc_wrappers():
     await client.get_gold_balance()
     await client.get_kifpool_credit()
 
-    assert mock_req.await_count == 9
+    assert mock_req.await_count == 8
+    assert mock_raw.await_count == 1
     for call in mock_req.await_args_list:
         method = call.kwargs["method"]
         assert isinstance(method, BaleMethod)
