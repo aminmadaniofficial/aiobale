@@ -619,3 +619,15 @@ def test_parse_proto_update_and_unwrap_response_proto():
     resp_proto = bytes.fromhex("0a0a088380c894938bed96111200")
     unwrapped = unwrap_response_proto(resp_proto)
     assert unwrapped == bytes.fromhex("088380c894938bed9611")
+
+
+def test_story_reaction_and_reactions_validators():
+    from aiobale.types.story import ChannelStoryItem, StoryItem
+
+    s = StoryItem.model_validate({"1": "st1", "2": 100, "3": {"1": "view"}, "12": {"1": 1}})
+    assert s.reaction == "view"
+    assert s.reactions == []
+
+    cs = ChannelStoryItem.model_validate({"1": "cs1", "2": 100, "3": {"1": "view"}, "11": {"1": "👍", "2": 3}})
+    assert cs.reaction == "view"
+    assert len(cs.reactions) == 1 and cs.reactions[0].reaction == "👍" and cs.reactions[0].count == 3

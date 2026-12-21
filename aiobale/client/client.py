@@ -1940,7 +1940,7 @@ class Client:
         call = CheckNickName(nick_name=username)
 
         result: NickNameAvailable = await self(call)
-        return result.availbale
+        return result.available
 
     async def edit_username(self, username: str) -> DefaultResponse:
         """
@@ -4448,8 +4448,15 @@ class Client:
             )
         )
 
-    async def get_topics(self, **kwargs: Any) -> DefaultResponse:
-        """Fetches topics for a group."""
+    async def get_topics(
+        self,
+        chat_id: Optional[int] = None,
+        chat_type: ChatType = ChatType.GROUP,
+        **kwargs: Any,
+    ) -> DefaultResponse:
+        """Fetches topics for a group or channel."""
+        if chat_id is not None and "ex_peer" not in kwargs:
+            kwargs["ex_peer"] = {"1": int(chat_type.value), "2": chat_id, "3": 0}
         return await self(GetTopics(**kwargs))
 
     async def archive_dialogs(self, ex_peers: List[Any]) -> DefaultResponse:
@@ -4899,7 +4906,7 @@ class Client:
 
     async def load_group_avatars(self, chat_id: int) -> Any:
         """Loads avatar history/metadata for a group or channel."""
-        peer = self._resolve_peer(self._build_chat(chat_id, ChatType.GROUP))
+        peer = {"1": chat_id, "2": 0}
         return await self(LoadGroupAvatars(peer=peer))
 
     async def remove_group_avatar(
@@ -4908,12 +4915,12 @@ class Client:
         avatar_id: Optional[int] = None,
     ) -> DefaultResponse:
         """Removes a group/channel avatar."""
-        peer = self._resolve_peer(self._build_chat(chat_id, ChatType.GROUP))
+        peer = {"1": chat_id, "2": 0}
         return await self(
             RemoveGroupAvatar(
                 group_peer=peer,
                 rid=generate_id(),
-                avater_id={"1": avatar_id} if avatar_id is not None else None,
+                avatar_id={"1": avatar_id} if avatar_id is not None else None,
             )
         )
 
@@ -4963,7 +4970,7 @@ class Client:
 
     async def get_internet_bundles(self, operator: int = 1, sim_type: int = 1) -> Any:
         """Lists available mobile internet bundles."""
-        return await self(GetInternetBundleList(operator=operator, sim_type=sim_type))
+        return await self(GetInternetBundleList(operator_type=operator, sim_card_type=sim_type))
 
     async def get_gold_balance(self) -> Any:
         """Retrieves Gold Wallet balance."""

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from enum import Enum
 from typing import Optional, List, Any, Union
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from .base import BaleObject
 from .peer import Peer
@@ -111,6 +111,14 @@ class StoryItem(BaleObject):
     reaction: Optional[str] = Field(None, alias="3")
     """My current reaction to this story."""
 
+    @field_validator("reaction", mode="before")
+    @classmethod
+    def _unwrap_reaction(cls, v: Any) -> Optional[str]:
+        if isinstance(v, dict):
+            val = v.get("1")
+            return str(val) if val is not None else None
+        return v
+
     created_at: int = Field(0, alias="4")
     """Timestamp in milliseconds when the story was created."""
 
@@ -138,6 +146,15 @@ class StoryItem(BaleObject):
     reactions: List[StoryReaction] = Field(default_factory=list, alias="12")
     """List of reactions on this story."""
 
+    @field_validator("reactions", mode="before")
+    @classmethod
+    def _normalize_reactions(cls, v: Any) -> list:
+        if isinstance(v, list):
+            return v
+        if isinstance(v, dict) and isinstance(v.get("1"), str):
+            return [v]
+        return []
+
 
 class ChannelStoryItem(BaleObject):
     """
@@ -155,6 +172,23 @@ class ChannelStoryItem(BaleObject):
     story_content_type: int = Field(0, alias="10")
     reactions: List[StoryReaction] = Field(default_factory=list, alias="11")
     is_hidden: bool = Field(False, alias="12")
+
+    @field_validator("reaction", mode="before")
+    @classmethod
+    def _unwrap_channel_reaction(cls, v: Any) -> Optional[str]:
+        if isinstance(v, dict):
+            val = v.get("1")
+            return str(val) if val is not None else None
+        return v
+
+    @field_validator("reactions", mode="before")
+    @classmethod
+    def _normalize_channel_reactions(cls, v: Any) -> list:
+        if isinstance(v, list):
+            return v
+        if isinstance(v, dict) and isinstance(v.get("1"), str):
+            return [v]
+        return []
 
 
 class StoryViewer(BaleObject):
