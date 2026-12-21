@@ -460,8 +460,26 @@ export function App() {
             <div className="release-timeline">
               <div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold text-zinc-100">v0.5.1</span>
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.0</span>
                   <span className="release-label" lang="en">Latest</span>
+                </div>
+                <ul className="release-notes">
+                  <li>
+                    پیاده‌سازی کامل ترنسپورت نیتیو اندروید (<span className="font-mono text-zinc-200">ActorTcpSession</span> / <span className="font-mono">transport="android"</span>) روی TCP+TLS با Handshake <span className="font-mono">(7, 7, 0)</span>، تبادل کلید DH (<span className="font-mono">bale_prf</span>) و رمزنگاری <span className="font-mono">CBCHmacBox</span>.
+                  </li>
+                  <li>
+                    افزودن <span className="font-mono text-zinc-200">save_session</span>/<span className="font-mono text-zinc-200">load_session</span>، پشتیبانی خودکار از <span className="font-mono">session_file</span>، fallback اندپوینت‌ها، <span className="font-mono">pinned_cert_sha256</span>، لوپ <span className="font-mono">start_listening()</span>، <span className="font-mono">keepalive</span>، <span className="font-mono">MessageAck (0x09)</span> و متادیتای <span className="font-mono">j41</span> اندروید.
+                  </li>
+                  <li>
+                    رفع باگ‌های واقعیِ کشف‌شده در تست زنده: <span className="font-mono">schedule_message</span> (انکودر دقیق protobuf)، <span className="font-mono">UpdateProto (12578)</span>، <span className="font-mono">ResponseProto (63640)</span>، <span className="font-mono">check_username</span>، <span className="font-mono">get_internet_bundles</span>، <span className="font-mono">load_group_avatars</span>، <span className="font-mono">get_topics</span> و مدل‌های <span className="font-mono">Story</span> (۱۰۰ تست واحد پاس‌شده + رفع React <span className="font-mono">#130</span> در مستندات).
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.5.1</span>
+                  <span className="release-label" lang="en">Release</span>
                 </div>
                 <ul className="release-notes">
                   <li>

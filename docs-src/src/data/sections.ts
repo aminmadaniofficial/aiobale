@@ -9,7 +9,7 @@ export interface DocSection {
 }
 
 export const DOC_SECTIONS: DocSection[] = [
-  { id: "overview", title: "معرفی", group: "start", badge: "v0.5.1", keywords: "aiobale overview" },
+  { id: "overview", title: "معرفی", group: "start", badge: "v0.6.0", keywords: "aiobale overview" },
   { id: "quickstart", title: "نصب و ساخت اولین ربات", group: "start", keywords: "quickstart install pip uv echo bot شروع سریع" },
   { id: "auth", title: "احراز هویت و مدیریت نشست", group: "start", keywords: "auth login session token proxy docker headless .bale ورود توکن پراکسی" },
   { id: "architecture", title: "معماری و چرخهٔ اجرا", group: "guides", keywords: "architecture lifecycle websocket grpc start stop lifespan session" },
