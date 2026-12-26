@@ -460,8 +460,23 @@ export function App() {
             <div className="release-timeline">
               <div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.0</span>
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.1</span>
                   <span className="release-label" lang="en">Latest</span>
+                </div>
+                <ul className="release-notes">
+                  <li>
+                    رفع باگ هاردکد بودن <span className="font-mono text-zinc-200">device_hash</span> مشترک بین همه‌ی نصب‌ها در <span className="font-mono">start_phone_auth()</span>؛ از این نسخه برای هر سشن یک <span className="font-mono">uuid4()</span> یکتا تولید می‌شود.
+                  </li>
+                  <li>
+                    ذخیره و بازیابی <span className="font-mono text-zinc-200">device_hash</span> یکتا در <span className="font-mono">ActorTcpSession.save_session()</span> / <span className="font-mono">load_session()</span>.
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.0</span>
+                  <span className="release-label" lang="en">Release</span>
                 </div>
                 <ul className="release-notes">
                   <li>

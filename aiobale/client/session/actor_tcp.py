@@ -8,6 +8,7 @@ import json
 import os
 import ssl
 import struct
+import uuid
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -536,6 +537,7 @@ class ActorTcpSession:
         proxy: Optional[str] = None,
         endpoints: Optional[List[Tuple[str, int, Optional[str]]]] = None,
         pinned_cert_sha256: Optional[str] = None,
+        device_hash: Optional[str] = None,
     ) -> None:
         self.host = host
         self.ip = ip
@@ -550,6 +552,7 @@ class ActorTcpSession:
         self.proxy = proxy
         self.endpoints = list(endpoints) if endpoints is not None else list(DEFAULT_ANDROID_ENDPOINTS)
         self.pinned_cert_sha256 = pinned_cert_sha256.lower() if pinned_cert_sha256 else None
+        self.device_hash = device_hash or str(uuid.uuid4())
 
         self._reader: Optional[asyncio.StreamReader] = None
         self._writer: Optional[asyncio.StreamWriter] = None
@@ -1066,6 +1069,7 @@ class ActorTcpSession:
             "sdk_version": self.sdk_version,
             "os_type": self.os_type,
             "os_version": self.os_version,
+            "device_hash": self.device_hash,
         }
         target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         return target
@@ -1092,6 +1096,7 @@ class ActorTcpSession:
             os_type=data.get("os_type", "Android"),
             os_version=data.get("os_version", "14"),
             proxy=proxy,
+            device_hash=data.get("device_hash"),
         )
         sess.keys = ActorKeys.from_master_secret(bytes.fromhex(data["master_secret_hex"]))
         sess.session_id = int(data["session_id"])

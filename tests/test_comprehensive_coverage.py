@@ -631,3 +631,40 @@ def test_story_reaction_and_reactions_validators():
     cs = ChannelStoryItem.model_validate({"1": "cs1", "2": 100, "3": {"1": "view"}, "11": {"1": "👍", "2": 3}})
     assert cs.reaction == "view"
     assert len(cs.reactions) == 1 and cs.reactions[0].reaction == "👍" and cs.reactions[0].count == 3
+
+
+@pytest.mark.asyncio
+async def test_unique_per_session_device_hash(tmp_path):
+    import uuid
+    from aiobale.client.session import ActorKeys, ActorTcpSession
+
+    old_hardcoded = "ce5ced83-a9ab-47fa-80c8-ed425eeb2ace"
+    seen = []
+
+    async def capture(call):
+        seen.append(call.device_hash)
+        return "phone auth limit exceeded"
+
+    c1 = Client()
+    c1.session.post = capture
+    await c1.start_phone_auth(989100000001)
+    await c1.start_phone_auth(989100000001)
+
+    c2 = Client()
+    c2.session.post = capture
+    await c2.start_phone_auth(989100000002)
+
+    assert seen[0] == seen[1]  # stable within the same client instance
+    assert seen[0] != seen[2]  # distinct across different client instances
+    for h in seen:
+        assert h != old_hardcoded
+        assert uuid.UUID(h).version == 4
+
+    # ActorTcpSession persists and restores its own device_hash
+    s = ActorTcpSession()
+    s.keys = ActorKeys.from_master_secret(b"\x05" * 256)
+    sf = tmp_path / "dh_sess.json"
+    s.save_session(sf)
+    loaded = ActorTcpSession.load_session(sf)
+    assert loaded.device_hash == s.device_hash
+    assert loaded.device_hash != old_hardcoded

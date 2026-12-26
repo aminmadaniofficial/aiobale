@@ -1011,7 +1011,7 @@ class Client:
         phone_number: int,
         code_type: Optional[SendCodeType] = SendCodeType.DEFAULT,
         device_title: Optional[str] = None,
-        device_hash: str = "ce5ced83-a9ab-47fa-80c8-ed425eeb2ace",
+        device_hash: Optional[str] = None,
         api_key: str = "C28D46DC4C3A7A26564BFCC48B929086A95C93C98E789A19847BEE8627DE4E7D",
         app_id: Optional[int] = None,
     ) -> Union[PhoneAuthResponse, AuthErrors]:
@@ -1021,6 +1021,7 @@ class Client:
         Args:
             phone_number (int): The phone number to authenticate.
             code_type (Optional[aiobale.enums.SendCodeType], optional): Type of code to send. Defaults to SendCodeType.DEFAULT.
+            device_hash (Optional[str], optional): Unique device UUID for this session. Generated automatically via `uuid4()` when omitted.
 
         Returns:
             aiobale.types.responses.PhoneAuthResponse: Contains transaction hash and other authentication details.
@@ -1029,6 +1030,8 @@ class Client:
             BaleError: If the server returns an error during authentication.
             AiobaleError: If the phone number is banned or other client-side errors occur.
         """
+        import uuid
+
         if app_id is None:
             app_id = 1 if self.transport == "android" else 4
         if device_title is None:
@@ -1037,6 +1040,14 @@ class Client:
                 if self.transport == "android"
                 else "Chrome_138.0.0.0, Windows"
             )
+        if device_hash is None:
+            sess_dh = getattr(self.session, "device_hash", None)
+            if sess_dh:
+                device_hash = sess_dh
+            else:
+                if not getattr(self, "_device_hash", None):
+                    self._device_hash = str(uuid.uuid4())
+                device_hash = self._device_hash
         call = StartPhoneAuth(
             phone_number=phone_number,
             app_id=app_id,
