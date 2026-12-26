@@ -668,3 +668,61 @@ async def test_unique_per_session_device_hash(tmp_path):
     loaded = ActorTcpSession.load_session(sf)
     assert loaded.device_hash == s.device_hash
     assert loaded.device_hash != old_hardcoded
+
+
+@pytest.mark.asyncio
+async def test_dynamic_device_title_web_meta_and_android_persistence(tmp_path):
+    import aiobale
+    from aiobale.client.session import ActorKeys, ActorTcpSession, AiohttpSession
+    from aiobale.client.session.base import derive_web_device_title
+
+    assert aiobale.__version__ == "0.6.1"
+
+    # Web device_title & _get_meta derive from custom user_agent
+    ff_ua = "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0"
+    assert derive_web_device_title(ff_ua) == "Firefox_135.0, Linux"
+    mac_ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36"
+    assert derive_web_device_title(mac_ua) == "Chrome_140.0.0.0, macOS"
+
+    web_session = AiohttpSession(user_agent=ff_ua, app_version="200001", os_type="2")
+    meta = web_session._get_meta()
+    assert meta["browser_version"] == "135.0"
+    assert meta["mt_browser_version"] == "135.0"
+    assert meta["app_version"] == "200001"
+    assert meta["os_type"] == "2"
+
+    captured = {}
+
+    async def cap_web(call):
+        captured["web_title"] = call.device_title
+        return "phone auth limit exceeded"
+
+    web_client = Client(session=web_session)
+    web_client.session.post = cap_web
+    await web_client.start_phone_auth(989100000003)
+    assert captured["web_title"] == "Firefox_135.0, Linux"
+
+    # Android user_agent forwarded from Client and persisted with device_model
+    custom_ua = "Bale-Android/15 (Custom)"
+    ac = Client(transport="android", user_agent=custom_ua)
+    assert ac.session.user_agent == custom_ua
+    ac.session.device_model = "Pixel 8"
+    ac.session.os_version = "15"
+    ac.session.keys = ActorKeys.from_master_secret(b"\x07" * 256)
+    sf = tmp_path / "android_meta.json"
+    ac.session.save_session(sf)
+
+    reloaded = ActorTcpSession.load_session(sf)
+    assert reloaded.user_agent == custom_ua
+    assert reloaded.device_model == "Pixel 8"
+    assert reloaded.os_version == "15"
+
+    async def cap_android(call):
+        captured["android_title"] = call.device_title
+        return "phone auth limit exceeded"
+
+    ac2 = Client(transport="android", session=reloaded)
+    ac2.session.post = cap_android
+    await ac2.start_phone_auth(989100000004)
+    assert captured["android_title"] == "Pixel 8, Android 15"
+    await web_session.close()

@@ -31,6 +31,7 @@ from types import TracebackType
 from contextlib import asynccontextmanager, suppress
 
 from .session import ActorTcpSession, AiohttpSession, BaseSession
+from .session.actor_tcp import DEFAULT_ANDROID_ENDPOINTS
 from ..exceptions import AiobaleError, BaleError
 from ..utils import parse_jwt, generate_id, clean_grpc, extract_join_token
 from ..utils.throttler import backoff_seconds, is_rate_limit_error
@@ -466,14 +467,24 @@ class Client:
         if transport not in ("web", "android"):
             raise ValueError("transport must be 'web' or 'android'")
         if transport == "android" and session is None:
+            from .session.actor_tcp import DEFAULT_ANDROID_USER_AGENT
+
             sf_path = pathlib.Path(session_file) if session_file else None
             if sf_path is not None and sf_path.exists():
                 try:
-                    session = ActorTcpSession.load_session(sf_path, proxy=proxy)
+                    session = ActorTcpSession.load_session(
+                        sf_path, proxy=proxy, user_agent=user_agent
+                    )
                 except Exception:
-                    session = ActorTcpSession(proxy=proxy)
+                    session = ActorTcpSession(
+                        proxy=proxy,
+                        user_agent=user_agent or DEFAULT_ANDROID_USER_AGENT,
+                    )
             else:
-                session = ActorTcpSession(proxy=proxy)
+                session = ActorTcpSession(
+                    proxy=proxy,
+                    user_agent=user_agent or DEFAULT_ANDROID_USER_AGENT,
+                )
 
         if session is None:
             session = AiohttpSession(
@@ -616,13 +627,7 @@ class Client:
                 auth_cli = PhoneLoginCLI(self)
                 await auth_cli.start()
 
-    ANDROID_ENDPOINTS: Final[Tuple[Tuple[str, int, str], ...]] = (
-        ("rpc-ssl.bale.ai", 443, "2.189.68.126"),
-        ("ep.bale.ai", 443, "2.189.68.126"),
-        ("rpc-ssl-c001.bale.ai", 443, "2.189.68.117"),
-        ("rpc-ssl-c002.bale.ai", 443, "2.189.68.117"),
-        ("rpc-ssl-c002.ble.ir", 443, "2.189.68.117"),
-    )
+    ANDROID_ENDPOINTS: Final[Tuple[Tuple[str, int, str], ...]] = DEFAULT_ANDROID_ENDPOINTS
 
     async def __call__(self, method: BaleMethod[BaleType]):
         max_attempts = 3 if self._auto_backoff else 1
@@ -1035,11 +1040,26 @@ class Client:
         if app_id is None:
             app_id = 1 if self.transport == "android" else 4
         if device_title is None:
-            device_title = (
-                "SM-A546E, Android 14"
-                if self.transport == "android"
-                else "Chrome_138.0.0.0, Windows"
-            )
+            if self.transport == "android":
+                from .session.actor_tcp import (
+                    DEFAULT_ANDROID_DEVICE_MODEL,
+                    DEFAULT_ANDROID_OS_TYPE,
+                    DEFAULT_ANDROID_OS_VERSION,
+                )
+
+                model = getattr(self.session, "device_model", DEFAULT_ANDROID_DEVICE_MODEL)
+                os_type = getattr(self.session, "os_type", DEFAULT_ANDROID_OS_TYPE)
+                os_version = getattr(self.session, "os_version", DEFAULT_ANDROID_OS_VERSION)
+                device_title = f"{model}, {os_type} {os_version}"
+            else:
+                from .session.base import default_web_user_agent, derive_web_device_title
+
+                effective_ua = (
+                    self._user_agent
+                    or getattr(self.session, "user_agent", None)
+                    or default_web_user_agent()
+                )
+                device_title = derive_web_device_title(effective_ua)
         if device_hash is None:
             sess_dh = getattr(self.session, "device_hash", None)
             if sess_dh:
@@ -5352,13 +5372,24 @@ class Client:
         import aiohttp
         from ..utils.grpc_post import add_header, clean_grpc
 
+        from .session.base import default_web_user_agent
+
         url = f"{self.session.post_url}/{service}/{method}"
+        effective_ua = (
+            getattr(self.session, "user_agent", None)
+            or self._user_agent
+            or default_web_user_agent()
+        )
         headers = {
-            "User-Agent": self._user_agent or "Mozilla/5.0",
+            "User-Agent": effective_ua,
             "Origin": "https://web.bale.ai",
             "content-type": "application/grpc-web+proto",
             "Cookie": f"access_token={self.__token}",
         }
+        if hasattr(self.session, "_get_meta"):
+            headers.update(
+                {k[0].upper() + k[1:]: v for k, v in self.session._get_meta().items()}
+            )
         async with aiohttp.ClientSession() as http:
             async with http.post(
                 url, headers=headers, data=add_header(payload), proxy=self._proxy

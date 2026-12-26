@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import platform
+import re
 from typing import (
     AsyncGenerator,
     Dict,
@@ -8,6 +10,7 @@ from typing import (
     Callable,
     Any,
     Optional,
+    Tuple,
     TYPE_CHECKING,
     Union,
 )
@@ -38,6 +41,67 @@ _Encoder = Callable[..., bytes]
 BALE_WS: Final[str] = "wss://next-ws.bale.ai/ws/"
 BALE_URL: Final[str] = "https://next-ws.bale.ai"
 DEFAULT_TIMEOUT: Final[float] = 5.0
+DEFAULT_WEB_APP_VERSION: Final[str] = "193962"
+DEFAULT_WEB_BROWSER_TYPE: Final[str] = "1"
+DEFAULT_WEB_BROWSER_VERSION: Final[str] = "138.0.0.0"
+DEFAULT_WEB_OS_TYPE: Final[str] = "3"
+
+
+def default_web_user_agent() -> str:
+    """Builds a default Chrome User-Agent matching the host OS."""
+    system = platform.system()
+    if system == "Windows":
+        os_token = "Windows NT 10.0; Win64; x64"
+    elif system == "Darwin":
+        os_token = "Macintosh; Intel Mac OS X 10_15_7"
+    else:
+        os_token = "X11; Linux x86_64"
+    return (
+        f"Mozilla/5.0 ({os_token}) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        f"Chrome/{DEFAULT_WEB_BROWSER_VERSION} Safari/537.36"
+    )
+
+
+def parse_web_user_agent(user_agent: str) -> Tuple[str, str, str]:
+    """Extracts `(browser_name, browser_version, os_label)` from a Web User-Agent."""
+    ua = user_agent or ""
+    browser_name = "Chrome"
+    browser_version = DEFAULT_WEB_BROWSER_VERSION
+    for pattern, name in (
+        (r"Edg/([\d.]+)", "Edge"),
+        (r"OPR/([\d.]+)", "Opera"),
+        (r"Firefox/([\d.]+)", "Firefox"),
+        (r"Chrome/([\d.]+)", "Chrome"),
+        (r"Version/([\d.]+).*Safari/", "Safari"),
+    ):
+        m = re.search(pattern, ua)
+        if m:
+            browser_name = name
+            browser_version = m.group(1)
+            break
+
+    if "Windows" in ua:
+        os_label = "Windows"
+    elif "Macintosh" in ua or "Mac OS X" in ua:
+        os_label = "macOS"
+    elif "Android" in ua:
+        os_label = "Android"
+    elif "iPhone" in ua or "iPad" in ua:
+        os_label = "iOS"
+    elif "Linux" in ua or "X11" in ua:
+        os_label = "Linux"
+    else:
+        system = platform.system()
+        os_label = "macOS" if system == "Darwin" else (system or "Linux")
+
+    return browser_name, browser_version, os_label
+
+
+def derive_web_device_title(user_agent: str) -> str:
+    """Formats a natural Bale Web `device_title` such as `'Chrome_138.0.0.0, Linux'`."""
+    browser_name, browser_version, os_label = parse_web_user_agent(user_agent)
+    return f"{browser_name}_{browser_version}, {os_label}"
 
 
 class BaseSession(abc.ABC):
@@ -62,7 +126,12 @@ class BaseSession(abc.ABC):
         decoder: _Decoder = ProtoBuf().decode,
         encoder: _Encoder = ProtoBuf().encode,
         timeout: float = DEFAULT_TIMEOUT,
-        show_update_errors: bool = False
+        show_update_errors: bool = False,
+        app_version: Optional[str] = None,
+        browser_type: Optional[str] = None,
+        browser_version: Optional[str] = None,
+        os_type: Optional[str] = None,
+        user_agent: Optional[str] = None,
     ) -> None:
         self.ws_url = ws_url
         self.post_url = post_url
@@ -73,6 +142,14 @@ class BaseSession(abc.ABC):
         self._running = False
         self.session_id = int(time.time() * 1000)
         self.show_update_errors = show_update_errors
+        self.user_agent = user_agent or default_web_user_agent()
+        _, parsed_browser_version, _ = parse_web_user_agent(self.user_agent)
+        self.app_version = str(app_version) if app_version is not None else DEFAULT_WEB_APP_VERSION
+        self.browser_type = str(browser_type) if browser_type is not None else DEFAULT_WEB_BROWSER_TYPE
+        self.browser_version = (
+            str(browser_version) if browser_version is not None else parsed_browser_version
+        )
+        self.os_type = str(os_type) if os_type is not None else DEFAULT_WEB_OS_TYPE
 
         self.client: Optional[Client] = None
         self._pending_requests: Dict[Union[str, int], asyncio.Future] = {}
@@ -112,15 +189,15 @@ class BaseSession(abc.ABC):
 
     def _get_meta(self) -> dict:
         return {
-            "app_version": "193962",
-            "browser_type": "1",
-            "browser_version": "138.0.0.0",
-            "os_type": "3",
+            "app_version": self.app_version,
+            "browser_type": self.browser_type,
+            "browser_version": self.browser_version,
+            "os_type": self.os_type,
             "session_id": str(self.session_id),
-            "mt_app_version": "193962",
-            "mt_browser_type": "1",
-            "mt_browser_version": "138.0.0.0",
-            "mt_os_type": "3",
+            "mt_app_version": self.app_version,
+            "mt_browser_type": self.browser_type,
+            "mt_browser_version": self.browser_version,
+            "mt_os_type": self.os_type,
             "mt_session_id": str(self.session_id),
         }
 

@@ -9,13 +9,9 @@ from ...utils import add_header, clean_grpc
 from ...exceptions import AiobaleError, BaleError
 from ...logger import logger
 from ...types import FileInput
-from .base import BaseSession
+from .base import BaseSession, default_web_user_agent
 
-DEFAULT_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/138.0.0.0 Safari/537.36"
-)
+DEFAULT_USER_AGENT = default_web_user_agent()
 
 
 class AiohttpSession(BaseSession):
@@ -40,11 +36,12 @@ class AiohttpSession(BaseSession):
     def __init__(
         self, user_agent: Optional[str] = None, proxy: Optional[str] = None, **kwargs
     ) -> None:
-        super().__init__(**kwargs)
+        resolved_ua = user_agent or DEFAULT_USER_AGENT
+        super().__init__(user_agent=resolved_ua, **kwargs)
         self.session: Optional[aiohttp.ClientSession] = None
         self.ws: Optional[aiohttp.ClientWebSocketResponse] = None
 
-        self.user_agent = user_agent or DEFAULT_USER_AGENT
+        self.user_agent = resolved_ua
         self.proxy = proxy
 
     def _build_headers(self, token: str) -> Dict[str, str]:

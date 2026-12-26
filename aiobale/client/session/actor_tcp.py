@@ -58,11 +58,18 @@ PROTO_UPDATE_HEADER = 12578  # 0x00003122 (UpdateProto)
 ANDROID_DEFAULT_HOST = "rpc-ssl-c002.bale.ai"
 ANDROID_DEFAULT_IP = "2.189.68.117"
 ANDROID_DEFAULT_PORT = 443
+DEFAULT_ANDROID_APP_VERSION = 193962
+DEFAULT_ANDROID_SDK_VERSION = 34
+DEFAULT_ANDROID_OS_TYPE = "Android"
+DEFAULT_ANDROID_OS_VERSION = "14"
+DEFAULT_ANDROID_DEVICE_MODEL = "SM-A546E"
+DEFAULT_ANDROID_USER_AGENT = "Bale-Android/14"
 DEFAULT_ANDROID_ENDPOINTS: Tuple[Tuple[str, int, str], ...] = (
     ("rpc-ssl-c002.bale.ai", 443, "2.189.68.117"),
     ("rpc-ssl-c001.bale.ai", 443, "2.189.68.117"),
     ("rpc-ssl.bale.ai", 443, "2.189.68.126"),
     ("ep.bale.ai", 443, "2.189.68.126"),
+    ("rpc-ssl-c002.ble.ir", 443, "2.189.68.117"),
 )
 ANDROID_TRUSTED_KEY_HEX = (
     "7675fdb8f3bad0df14e766973c2ab0cc0881063cc29f0d62e6ffaab1c9959f52"
@@ -304,10 +311,10 @@ def encode_bser_varint(field: int, value: int) -> bytes:
 def encode_android_metadata(
     session_id: int,
     *,
-    app_version: int = 193962,
-    sdk_version: int = 34,
-    os_type: str = "Android",
-    os_version: str = "14",
+    app_version: int = DEFAULT_ANDROID_APP_VERSION,
+    sdk_version: int = DEFAULT_ANDROID_SDK_VERSION,
+    os_type: str = DEFAULT_ANDROID_OS_TYPE,
+    os_version: str = DEFAULT_ANDROID_OS_VERSION,
 ) -> bytes:
     """
     Encodes Bale Android `MapValue` (`j41` / `k41`) metadata attached as field 3 of `xpk`.
@@ -529,15 +536,16 @@ class ActorTcpSession:
         port: int = ANDROID_DEFAULT_PORT,
         timeout: float = DEFAULT_TIMEOUT,
         verify_tls: bool = False,
-        app_version: int = 193962,
-        sdk_version: int = 34,
-        os_type: str = "Android",
-        os_version: str = "14",
-        user_agent: str = "Bale-Android/14",
+        app_version: int = DEFAULT_ANDROID_APP_VERSION,
+        sdk_version: int = DEFAULT_ANDROID_SDK_VERSION,
+        os_type: str = DEFAULT_ANDROID_OS_TYPE,
+        os_version: str = DEFAULT_ANDROID_OS_VERSION,
+        user_agent: str = DEFAULT_ANDROID_USER_AGENT,
         proxy: Optional[str] = None,
         endpoints: Optional[List[Tuple[str, int, Optional[str]]]] = None,
         pinned_cert_sha256: Optional[str] = None,
         device_hash: Optional[str] = None,
+        device_model: str = DEFAULT_ANDROID_DEVICE_MODEL,
     ) -> None:
         self.host = host
         self.ip = ip
@@ -553,6 +561,7 @@ class ActorTcpSession:
         self.endpoints = list(endpoints) if endpoints is not None else list(DEFAULT_ANDROID_ENDPOINTS)
         self.pinned_cert_sha256 = pinned_cert_sha256.lower() if pinned_cert_sha256 else None
         self.device_hash = device_hash or str(uuid.uuid4())
+        self.device_model = device_model
 
         self._reader: Optional[asyncio.StreamReader] = None
         self._writer: Optional[asyncio.StreamWriter] = None
@@ -1069,7 +1078,9 @@ class ActorTcpSession:
             "sdk_version": self.sdk_version,
             "os_type": self.os_type,
             "os_version": self.os_version,
+            "user_agent": self.user_agent,
             "device_hash": self.device_hash,
+            "device_model": self.device_model,
         }
         target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         return target
@@ -1082,6 +1093,7 @@ class ActorTcpSession:
         timeout: float = DEFAULT_TIMEOUT,
         verify_tls: bool = False,
         proxy: Optional[str] = None,
+        user_agent: Optional[str] = None,
     ) -> ActorTcpSession:
         """Restores an `ActorTcpSession` (with cached auth keys) from a JSON file."""
         data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -1091,12 +1103,14 @@ class ActorTcpSession:
             port=int(data.get("port", ANDROID_DEFAULT_PORT)),
             timeout=timeout,
             verify_tls=verify_tls,
-            app_version=int(data.get("app_version", 193962)),
-            sdk_version=int(data.get("sdk_version", 34)),
-            os_type=data.get("os_type", "Android"),
-            os_version=data.get("os_version", "14"),
+            app_version=int(data.get("app_version", DEFAULT_ANDROID_APP_VERSION)),
+            sdk_version=int(data.get("sdk_version", DEFAULT_ANDROID_SDK_VERSION)),
+            os_type=data.get("os_type", DEFAULT_ANDROID_OS_TYPE),
+            os_version=data.get("os_version", DEFAULT_ANDROID_OS_VERSION),
+            user_agent=user_agent or data.get("user_agent", DEFAULT_ANDROID_USER_AGENT),
             proxy=proxy,
             device_hash=data.get("device_hash"),
+            device_model=data.get("device_model", DEFAULT_ANDROID_DEVICE_MODEL),
         )
         sess.keys = ActorKeys.from_master_secret(bytes.fromhex(data["master_secret_hex"]))
         sess.session_id = int(data["session_id"])
