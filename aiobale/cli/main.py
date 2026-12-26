@@ -106,7 +106,7 @@ class LoggingMiddleware(BaseMiddleware):
         return await handler(event, data)
 """
 
-REQUIREMENTS_TEMPLATE = """aiobale-py>=0.6.1
+REQUIREMENTS_TEMPLATE = """aiobale-py>=0.6.2
 """
 
 
