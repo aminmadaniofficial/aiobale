@@ -460,8 +460,26 @@ export function App() {
             <div className="release-timeline">
               <div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.1</span>
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.2</span>
                   <span className="release-label" lang="en">Latest</span>
+                </div>
+                <ul className="release-notes">
+                  <li>
+                    تشخیص خودکار سیستم‌عامل و همگام‌سازی <span className="font-mono text-zinc-200">DEFAULT_USER_AGENT</span>، <span className="font-mono text-zinc-200">device_title</span> و <span className="font-mono">browser_version</span> داخل <span className="font-mono">_get_meta()</span> با <span className="font-mono">user_agent</span> واقعی کاربر.
+                  </li>
+                  <li>
+                    قابل‌تنظیم شدن متادیتای وب در <span className="font-mono text-zinc-200">BaseSession</span> / <span className="font-mono text-zinc-200">AiohttpSession</span> (<span className="font-mono">app_version</span>، <span className="font-mono">browser_type</span>، <span className="font-mono">browser_version</span>، <span className="font-mono">os_type</span>) و فیکس <span className="font-mono">_post_raw_grpc()</span> برای ارسال هدرهای سشن.
+                  </li>
+                  <li>
+                    فوروارد <span className="font-mono">user_agent</span> از <span className="font-mono">Client(transport="android")</span> به <span className="font-mono">ActorTcpSession</span>، ذخیره/بازیابی <span className="font-mono">user_agent</span> و <span className="font-mono">device_model</span>، یکدست‌سازی ثابت‌های اندروید و <span className="font-mono">ANDROID_ENDPOINTS</span>، و همگام‌سازی <span className="font-mono">__version__</span> (۱۰۲ تست پاس‌شده).
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.1</span>
+                  <span className="release-label" lang="en">Release</span>
                 </div>
                 <ul className="release-notes">
                   <li>
