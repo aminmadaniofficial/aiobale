@@ -24,7 +24,7 @@ class MessageReactions(BaleObject):
     Used to associate reactions with their corresponding message.
     """
 
-    date: int = Field(..., alias="2")
+    date: int = Field(0, alias="2")
     """
     The timestamp when the message was sent, represented as milliseconds since the Unix epoch.
     Important for ordering and filtering reactions based on message time.

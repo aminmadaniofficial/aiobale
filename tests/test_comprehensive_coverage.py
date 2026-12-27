@@ -726,3 +726,15 @@ async def test_dynamic_device_title_web_meta_and_android_persistence(tmp_path):
     await ac2.start_phone_auth(989100000004)
     assert captured["android_title"] == "Pixel 8, Android 15"
     await web_session.close()
+
+
+def test_message_reactions_omitted_date_defaults_to_zero():
+    from aiobale.types.responses.messages_reactions import ReactionsResponse
+
+    parsed = ReactionsResponse.model_validate(
+        {"1": {"1": 6596247892923910, "3": {"1": b"\xab\xd0\xca\xf4\x04", "2": "👍", "3": {"1": 1}}}}
+    )
+    assert len(parsed.messages) == 1
+    assert parsed.messages[0].id == 6596247892923910
+    assert parsed.messages[0].date == 0
+    assert parsed.messages[0].reactions[0].emojy == "👍"

@@ -4575,7 +4575,11 @@ class Client:
 
     async def get_link_preview(self, url: str) -> DefaultResponse:
         """Fetches rich preview metadata for a URL."""
-        return await self(GetLinkPreview(url=url))
+        call = GetLinkPreview(url=url)
+        if self.transport == "android":
+            return await self(call)
+        await self._ensure_token_exists()
+        return await self.session.post(call, just_bale_type=True, token=self.__token)
 
     async def load_avatars(self, user_id: int, access_hash: int = 0) -> Any:
         """Loads profile avatars for a user."""

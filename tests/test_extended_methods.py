@@ -132,6 +132,7 @@ async def test_client_new_helper_methods():
     client = Client(token="dummy_token")
     client.session._running = True
     client.session.make_request = AsyncMock(return_value=DefaultResponse(seq=1, date=100))
+    client.session.post = AsyncMock(return_value=DefaultResponse(seq=1, date=100))
 
     res1 = await client.load_folders(include_muted_unread_peers=True)
     assert isinstance(res1, DefaultResponse)
@@ -143,7 +144,8 @@ async def test_client_new_helper_methods():
     assert isinstance(res4, DefaultResponse)
     res5 = await client.load_avatars(12345)
     assert isinstance(res5, DefaultResponse)
-    assert client.session.make_request.await_count == 5
+    assert client.session.make_request.await_count == 4
+    assert client.session.post.await_count == 1
 
 
 def test_inline_keyboard_button_handles_empty_dict_wrappers():
