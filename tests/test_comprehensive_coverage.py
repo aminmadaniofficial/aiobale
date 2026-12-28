@@ -676,7 +676,7 @@ async def test_dynamic_device_title_web_meta_and_android_persistence(tmp_path):
     from aiobale.client.session import ActorKeys, ActorTcpSession, AiohttpSession
     from aiobale.client.session.base import derive_web_device_title
 
-    assert aiobale.__version__ == "0.6.2"
+    assert aiobale.__version__ == "0.6.3"
 
     # Web device_title & _get_meta derive from custom user_agent
     ff_ua = "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0"

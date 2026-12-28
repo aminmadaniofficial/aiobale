@@ -8,7 +8,7 @@ warnings.filterwarnings(
     module="google.protobuf.*"
 )
 
-__version__ = "0.6.2"
+__version__ = "0.6.3"
 
 from .client.client import Client
 from .client.conversation import Conversation

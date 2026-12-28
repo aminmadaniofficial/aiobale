@@ -460,8 +460,26 @@ export function App() {
             <div className="release-timeline">
               <div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.2</span>
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.3</span>
                   <span className="release-label" lang="en">Latest</span>
+                </div>
+                <ul className="release-notes">
+                  <li>
+                    اختیاری کردن <span className="font-mono text-zinc-200">cryptography</span> تحت اکسترای <span className="font-mono">aiobale-py[android]</span> با lazy import؛ نصب پیش‌فرض وب‌محور روی <span className="font-mono">Pydroid 3</span> و <span className="font-mono">Termux</span> بدون نیاز به کامپایل Rust/OpenSSL.
+                  </li>
+                  <li>
+                    رفع باگ ولیدیشن <span className="font-mono text-zinc-200">MessageReactions.date</span> هنگام حذف فیلد صفر در پاسخ سرور بله (<span className="font-mono">Field(0, alias="2")</span>).
+                  </li>
+                  <li>
+                    ارسال <span className="font-mono text-zinc-200">get_link_preview</span> روی ترنسپورت وب از طریق HTTP به‌جای WebSocket برای جلوگیری از تایم‌اوت (۱۰۴ تست پاس‌شده).
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-sm font-bold text-zinc-100">v0.6.2</span>
+                  <span className="release-label" lang="en">Release</span>
                 </div>
                 <ul className="release-notes">
                   <li>
