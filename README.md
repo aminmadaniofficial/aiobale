@@ -43,8 +43,11 @@
 ## Installation
 
 ```bash
-# Install from PyPI
+# Install from PyPI (Web transport — lighter, Pydroid 3 / Termux friendly)
 pip install -U aiobale-py
+
+# Include optional native Android Actor MTProto transport (requires cryptography)
+pip install -U "aiobale-py[android]"
 
 # Or with uv
 uv add aiobale-py
@@ -52,6 +55,8 @@ uv add aiobale-py
 # Or install directly from GitHub
 pip install git+https://github.com/aminmadaniofficial/aiobale.git
 ```
+
+> **Pydroid 3 / Android Note:** `cryptography` is now optional (`aiobale-py[android]`), so the default install no longer requires compiling Rust/OpenSSL for `cryptography`. On older Pydroid 3 builds without prebuilt `pydantic-core` / `aiohttp` wheels, install `pydantic` and `aiohttp` via **Pip → Quick Install** first, then run `pip install aiobale-py`.
 
 > **Note:** The PyPI distribution name is **`aiobale-py`**, while the Python import package is **`aiobale`**:
 > ```python

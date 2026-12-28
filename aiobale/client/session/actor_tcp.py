@@ -16,13 +16,23 @@ from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Tuple, U
 
 import aiohttp
 
-from cryptography.hazmat.primitives.asymmetric import x25519
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-
 from ...exceptions import AiobaleError, BaleError
 from ...utils import ProtoBuf
 from .base import DEFAULT_TIMEOUT
+
+
+def _require_cryptography():
+    """Lazy-imports `cryptography` so Web transport installs on Pydroid 3 / Termux without Rust/OpenSSL."""
+    try:
+        from cryptography.hazmat.primitives.asymmetric import x25519
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    except ImportError as exc:
+        raise ImportError(
+            "Android TCP+TLS transport requires the optional 'cryptography' dependency. "
+            "Install it with: pip install 'aiobale-py[android]'"
+        ) from exc
+    return Cipher, algorithms, modes, x25519, Encoding, PublicFormat
 
 HEADER_PROTO_PACKAGE = 0x00
 HEADER_PING = 0x01
@@ -173,6 +183,7 @@ def cbc_hmac_encrypt(
         buf[total_len - pad_len - 1 + i] = pad_len
     buf[total_len - 1] = pad_len
 
+    Cipher, algorithms, modes, _, _, _ = _require_cryptography()
     cipher = Cipher(algorithms.AES(enc_key), modes.CBC(iv))
     enc = cipher.encryptor()
     return enc.update(bytes(buf)) + enc.finalize()
@@ -188,6 +199,7 @@ def cbc_hmac_decrypt(
     """Actor `CBCHmacBox.decryptPackage`: decrypts and verifies HMAC-SHA256."""
     if len(iv) != 16:
         raise ValueError("IV must be 16 bytes")
+    Cipher, algorithms, modes, _, _, _ = _require_cryptography()
     cipher = Cipher(algorithms.AES(enc_key), modes.CBC(iv))
     dec = cipher.decryptor()
     plain = dec.update(encrypted_content) + dec.finalize()
@@ -811,6 +823,7 @@ class ActorTcpSession:
                 f"Trusted key_id {key_id.hex()} not offered by server: {[k.hex() for k in sa.key_ids]}"
             )
 
+        _, _, _, x25519, Encoding, PublicFormat = _require_cryptography()
         priv = x25519.X25519PrivateKey.generate()
         pub = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
         client_nonce = os.urandom(32)

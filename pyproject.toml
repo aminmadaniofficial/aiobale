@@ -16,7 +16,6 @@ dependencies = [
     "typing_extensions>=4.0,<5.0",
     "blackboxprotobuf>=1.0.1,<2.0",
     "magic-filter>=1.0,<2.0",
-    "cryptography>=41.0"
 ]
 
 [project.scripts]
@@ -36,7 +35,11 @@ build-backend = "setuptools.build_meta"
 include = ["aiobale*"]
 
 [project.optional-dependencies]
+android = [
+    "cryptography>=41.0",
+]
 dev = [
+    "cryptography>=41.0",
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
 ]

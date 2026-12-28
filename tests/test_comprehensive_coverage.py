@@ -738,3 +738,24 @@ def test_message_reactions_omitted_date_defaults_to_zero():
     assert parsed.messages[0].id == 6596247892923910
     assert parsed.messages[0].date == 0
     assert parsed.messages[0].reactions[0].emojy == "👍"
+
+
+def test_import_web_client_without_cryptography():
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; "
+        "sys.modules['cryptography'] = None; "
+        "from aiobale import Client; "
+        "from aiobale.client.session.actor_tcp import cbc_hmac_encrypt; "
+        "c = Client(token='dummy'); "
+        "assert c.transport == 'web'; "
+        "\ntry:\n"
+        "    cbc_hmac_encrypt(b'0'*16, b'0'*32, b'h', b'0'*16, b'x')\n"
+        "    raise AssertionError('Expected ImportError')\n"
+        "except ImportError as e:\n"
+        "    assert 'aiobale-py[android]' in str(e)\n"
+    )
+    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
